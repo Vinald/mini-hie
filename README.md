@@ -9,19 +9,28 @@ Built in stages, each one useful on its own. See [docs/PLAN.md](docs/PLAN.md)
 for the full plan, the reasoning behind each design decision, and what's
 left to build.
 
-## Stack
+## Layout
 
-- Java 21, Spring Boot 3, Maven
-- MySQL, Flyway migrations
-- FHIR R4 via HAPI FHIR
-- Everything containerized: app, MySQL, and HAPI FHIR all run via
-  `docker-compose.yml`, the app built from the project's own `Dockerfile`
+- `backend/` - the Spring Boot API (Java 21, Maven, MySQL, FHIR R4 via
+  HAPI FHIR)
+- `frontend/` - the React + TypeScript UI (Stage 7, optional), a separate
+  client of the API, not bolted onto the backend
+- `docker-compose.yml` at the root orchestrates the backend and its
+  dependencies; the frontend runs separately (`npm run dev`)
 
-## Running locally
+## Running the backend
 
 ```
 docker compose up --build
 ```
 
-Starts MySQL, the HAPI FHIR server, and the app itself (built from source
-via the Dockerfile). The app listens on `localhost:8080`.
+Starts MySQL, the HAPI FHIR server, and the app itself (built from
+`backend/` via its own `Dockerfile`). The app listens on `localhost:8080`.
+
+## Running the frontend
+
+```
+cd frontend
+npm install
+npm run dev
+```
