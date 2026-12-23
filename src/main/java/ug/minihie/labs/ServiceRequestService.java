@@ -12,6 +12,7 @@ import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.fhir.ServiceRequestFhirMapper;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.security.CurrentUserProvider;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,21 +28,28 @@ public class ServiceRequestService {
     private final LoincCodeRepository loincCodeRepository;
     private final ServiceRequestFhirMapper serviceRequestFhirMapper;
     private final IGenericClient fhirClient;
+    private final CurrentUserProvider currentUserProvider;
 
     public ServiceRequestService(ServiceRequestRepository serviceRequestRepository, EncounterRepository encounterRepository,
                                   PatientRepository patientRepository, LoincCodeRepository loincCodeRepository,
-                                  ServiceRequestFhirMapper serviceRequestFhirMapper, IGenericClient fhirClient) {
+                                  ServiceRequestFhirMapper serviceRequestFhirMapper, IGenericClient fhirClient,
+                                  CurrentUserProvider currentUserProvider) {
         this.serviceRequestRepository = serviceRequestRepository;
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
         this.loincCodeRepository = loincCodeRepository;
         this.serviceRequestFhirMapper = serviceRequestFhirMapper;
         this.fhirClient = fhirClient;
+        this.currentUserProvider = currentUserProvider;
     }
 
     public ServiceRequestResponse create(UUID encounterId, ServiceRequestRequest request) {
         Encounter encounter = encounterRepository.findById(encounterId)
                 .orElseThrow(() -> new NotFoundException("encounter not found: " + encounterId));
+
+        // Same clinic-match reasoning as ConditionService.create - a lab
+        // order is placed at the encounter's clinic.
+        currentUserProvider.requireClinic(encounter.getClinicId());
 
         LoincCode loincCode = loincCodeRepository.findById(request.loincCode())
                 .orElseThrow(() -> new NotFoundException("loinc code not found: " + request.loincCode()));
