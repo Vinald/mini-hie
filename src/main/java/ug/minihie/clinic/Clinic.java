@@ -1,5 +1,6 @@
 package ug.minihie.clinic;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -27,6 +28,13 @@ public class Clinic {
     // Null until someone points this project at a real DHIS2 instance and
     // fills in that instance's own org unit id for this clinic - see
     // docs/PLAN.md Stage 5.
+    //
+    // Explicit column name: Hibernate's camelCase-to-snake_case naming
+    // strategy doesn't insert an underscore between a digit and the
+    // following uppercase letter, so "dhis2OrgUnitId" was mapped to
+    // "dhis2org_unit_id" instead of the migration's "dhis2_org_unit_id" -
+    // same class of bug as MatchCandidate.patientAId/patientBId.
+    @Column(name = "dhis2_org_unit_id")
     private String dhis2OrgUnitId;
 
     protected Clinic() {
