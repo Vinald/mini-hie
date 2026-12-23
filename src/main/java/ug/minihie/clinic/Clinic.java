@@ -24,6 +24,11 @@ public class Clinic {
 
     private String name;
 
+    // Null until someone points this project at a real DHIS2 instance and
+    // fills in that instance's own org unit id for this clinic - see
+    // docs/PLAN.md Stage 5.
+    private String dhis2OrgUnitId;
+
     protected Clinic() {
         // required by JPA
     }
@@ -39,5 +44,9 @@ public class Clinic {
 
     public String getName() {
         return name;
+    }
+
+    public String getDhis2OrgUnitId() {
+        return dhis2OrgUnitId;
     }
 }
