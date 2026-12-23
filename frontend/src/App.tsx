@@ -7,6 +7,8 @@ import { PatientsPage } from "./pages/PatientsPage";
 import { PatientRegisterPage } from "./pages/PatientRegisterPage";
 import { PatientDetailPage } from "./pages/PatientDetailPage";
 import { MatchQueuePage } from "./pages/MatchQueuePage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { SyncConflictsPage } from "./pages/SyncConflictsPage";
 
 export default function App() {
   return (
@@ -29,6 +31,22 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={["RECORDS_OFFICER", "ADMIN"]}>
                 <MatchQueuePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute allowedRoles={["RECORDS_OFFICER", "ADMIN"]}>
+                <ReportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/sync-conflicts"
+            element={
+              <ProtectedRoute allowedRoles={["RECORDS_OFFICER", "ADMIN"]}>
+                <SyncConflictsPage />
               </ProtectedRoute>
             }
           />
