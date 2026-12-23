@@ -33,9 +33,17 @@ export function Layout() {
             Register patient
           </HeaderMenuItem>
           {session?.role !== "CLINICIAN" && (
-            <HeaderMenuItem href="#" onClick={(e) => go(e, "/match-queue")}>
-              Match review
-            </HeaderMenuItem>
+            <>
+              <HeaderMenuItem href="#" onClick={(e) => go(e, "/match-queue")}>
+                Match review
+              </HeaderMenuItem>
+              <HeaderMenuItem href="#" onClick={(e) => go(e, "/reports")}>
+                Reports
+              </HeaderMenuItem>
+              <HeaderMenuItem href="#" onClick={(e) => go(e, "/sync-conflicts")}>
+                Sync conflicts
+              </HeaderMenuItem>
+            </>
           )}
         </HeaderNavigation>
         <HeaderGlobalBar>
