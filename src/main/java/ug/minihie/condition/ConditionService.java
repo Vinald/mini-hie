@@ -12,6 +12,8 @@ import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.fhir.ConditionFhirMapper;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.security.CurrentUserProvider;
+import ug.minihie.security.PatientAccessGuard;
 
 import java.time.Instant;
 import java.util.List;
@@ -28,21 +30,31 @@ public class ConditionService {
     private final IcdCodeRepository icdCodeRepository;
     private final ConditionFhirMapper conditionFhirMapper;
     private final IGenericClient fhirClient;
+    private final CurrentUserProvider currentUserProvider;
+    private final PatientAccessGuard patientAccessGuard;
 
     public ConditionService(ConditionRepository conditionRepository, EncounterRepository encounterRepository,
                              PatientRepository patientRepository, IcdCodeRepository icdCodeRepository,
-                             ConditionFhirMapper conditionFhirMapper, IGenericClient fhirClient) {
+                             ConditionFhirMapper conditionFhirMapper, IGenericClient fhirClient,
+                             CurrentUserProvider currentUserProvider, PatientAccessGuard patientAccessGuard) {
         this.conditionRepository = conditionRepository;
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
         this.icdCodeRepository = icdCodeRepository;
         this.conditionFhirMapper = conditionFhirMapper;
         this.fhirClient = fhirClient;
+        this.currentUserProvider = currentUserProvider;
+        this.patientAccessGuard = patientAccessGuard;
     }
 
     public ConditionResponse create(UUID encounterId, ConditionRequest request) {
         Encounter encounter = encounterRepository.findById(encounterId)
                 .orElseThrow(() -> new NotFoundException("encounter not found: " + encounterId));
+
+        // A diagnosis is recorded at the encounter's clinic - the
+        // clinician must belong to that clinic, same reasoning as
+        // EncounterService.create.
+        currentUserProvider.requireClinic(encounter.getClinicId());
 
         IcdCode icdCode = icdCodeRepository.findById(request.icdCode())
                 .orElseThrow(() -> new NotFoundException("icd code not found: " + request.icdCode()));
@@ -58,6 +70,14 @@ public class ConditionService {
     }
 
     public List<ConditionResponse> listByPatient(UUID patientId) {
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new NotFoundException("patient not found: " + patientId));
+
+        // Diagnosis history is exactly the kind of cross-clinic data
+        // Stage 4's consent rule exists for - same check as
+        // PatientService.getById.
+        patientAccessGuard.assertCanView(patientId, patient.getClinicId(), "VIEW_CONDITIONS");
+
         return conditionRepository.findByPatientIdOrderByRecordedAtAsc(patientId)
                 .stream()
                 .map(ConditionResponse::from)

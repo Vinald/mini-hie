@@ -3,6 +3,7 @@ package ug.minihie.condition;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,6 +18,7 @@ public class ConditionController {
         this.conditionService = conditionService;
     }
 
+    @PreAuthorize("hasRole('CLINICIAN')")
     @PostMapping("/encounters/{encounterId}/conditions")
     public ResponseEntity<ConditionResponse> create(@PathVariable UUID encounterId,
                                                        @Valid @RequestBody ConditionRequest request) {
