@@ -2,6 +2,7 @@ package ug.minihie.common;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -11,6 +12,20 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 // their own try/catch for "not found" or "invalid input".
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    // Thrown by @PreAuthorize role checks and by CurrentUserProvider/
+    // PatientAccessGuard's clinic-match and consent checks - Stage 4's
+    // authorization failures, distinct from NotFoundException (the
+    // resource exists, the caller just isn't allowed to touch it).
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(ex.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse(ex.getMessage()));
+    }
 
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(NotFoundException ex) {
