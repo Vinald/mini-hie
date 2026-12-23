@@ -4,6 +4,7 @@ import ca.uhn.fhir.rest.client.api.IGenericClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import ug.minihie.audit.AuditLogService;
 import ug.minihie.clinic.ClinicRepository;
 import ug.minihie.common.NotFoundException;
 import ug.minihie.encounter.EncounterRepository;
@@ -36,12 +37,13 @@ public class PatientService {
     private final MatchCandidateRepository matchCandidateRepository;
     private final CurrentUserProvider currentUserProvider;
     private final PatientAccessGuard patientAccessGuard;
+    private final AuditLogService auditLogService;
 
     public PatientService(PatientRepository patientRepository, ClinicRepository clinicRepository,
                            EncounterRepository encounterRepository, PatientFhirMapper patientFhirMapper,
                            IGenericClient fhirClient, PatientMatcher patientMatcher,
                            MatchCandidateRepository matchCandidateRepository, CurrentUserProvider currentUserProvider,
-                           PatientAccessGuard patientAccessGuard) {
+                           PatientAccessGuard patientAccessGuard, AuditLogService auditLogService) {
         this.patientRepository = patientRepository;
         this.clinicRepository = clinicRepository;
         this.encounterRepository = encounterRepository;
@@ -51,6 +53,7 @@ public class PatientService {
         this.matchCandidateRepository = matchCandidateRepository;
         this.currentUserProvider = currentUserProvider;
         this.patientAccessGuard = patientAccessGuard;
+        this.auditLogService = auditLogService;
     }
 
     public PatientRegistrationResponse register(PatientRegistrationRequest request) {
@@ -145,6 +148,30 @@ public class PatientService {
                 .stream()
                 .map(PatientResponse::from)
                 .toList();
+    }
+
+    // Stage 6's one editable write path - see docs/PLAN.md. Used both by
+    // PatientController's PATCH endpoint directly and by
+    // ug.minihie.sync.SyncBatchService for an UPSERT_PATIENT_CONTACT
+    // operation, so the optimistic-concurrency check only has to live in
+    // one place.
+    public PatientResponse updateContact(UUID patientId, PatientContactUpdateRequest request) {
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new NotFoundException("patient not found: " + patientId));
+
+        currentUserProvider.requireClinic(patient.getClinicId());
+
+        if (patient.getVersion() != request.expectedVersion()) {
+            throw new IllegalStateException("patient " + patientId + " was modified since version "
+                    + request.expectedVersion() + " (current version is " + patient.getVersion() + ")");
+        }
+
+        patient.updateContact(request.phone(), request.nationalId());
+        patient = patientRepository.save(patient);
+
+        auditLogService.record("UPDATE_PATIENT_CONTACT", patientId, "updated by " + currentUserProvider.current().username());
+
+        return PatientResponse.from(patient);
     }
 
     // Creates the matching FHIR Patient resource on the HAPI server and
