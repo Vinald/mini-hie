@@ -6,9 +6,12 @@ import type {
   LoginResponse,
   MatchCandidateResponse,
   MatchCandidateStatus,
+  MonthlyReportResponse,
   PatientDetailResponse,
   PatientRegistrationResponse,
   PatientResponse,
+  SyncConflictResponse,
+  SyncConflictStatus,
 } from "./types";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
@@ -126,4 +129,28 @@ export function grantConsent(token: string, patientId: string, clinicId: string)
 
 export function listConsents(token: string, patientId: string): Promise<ConsentResponse[]> {
   return request<ConsentResponse[]>(`/patients/${patientId}/consents`, {}, token);
+}
+
+export function generateReport(token: string, clinicId: string, period: string): Promise<MonthlyReportResponse> {
+  return request<MonthlyReportResponse>(`/clinics/${clinicId}/reports?period=${period}`, { method: "POST" }, token);
+}
+
+export function getReportByClinicAndPeriod(token: string, clinicId: string, period: string): Promise<MonthlyReportResponse> {
+  return request<MonthlyReportResponse>(`/clinics/${clinicId}/reports?period=${period}`, {}, token);
+}
+
+export function submitReport(token: string, reportId: string): Promise<MonthlyReportResponse> {
+  return request<MonthlyReportResponse>(`/reports/${reportId}/submit`, { method: "POST" }, token);
+}
+
+export function listSyncConflicts(token: string, status: SyncConflictStatus = "PENDING"): Promise<SyncConflictResponse[]> {
+  return request<SyncConflictResponse[]>(`/sync/conflicts?status=${status.toLowerCase()}`, {}, token);
+}
+
+export function resolveSyncConflict(token: string, conflictId: string, acceptClient: boolean): Promise<SyncConflictResponse> {
+  return request<SyncConflictResponse>(
+    `/sync/conflicts/${conflictId}/resolve`,
+    { method: "POST", body: JSON.stringify({ acceptClient }) },
+    token,
+  );
 }

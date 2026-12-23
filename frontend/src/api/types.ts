@@ -8,6 +8,9 @@ export type Gender = "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
 export type EncounterStatus = "PLANNED" | "IN_PROGRESS" | "FINISHED";
 export type EncounterClass = "AMBULATORY" | "EMERGENCY" | "INPATIENT";
 export type MatchCandidateStatus = "PENDING" | "CONFIRMED_MATCH" | "REJECTED";
+export type ReportStatus = "DRAFT" | "SUBMITTED" | "FAILED";
+export type ReportIndicator = "OUTPATIENT_ATTENDANCES" | "MALARIA_CASES_CONFIRMED" | "LAB_TESTS_COMPLETED";
+export type SyncConflictStatus = "PENDING" | "RESOLVED";
 
 export interface LoginResponse {
   token: string;
@@ -87,6 +90,32 @@ export interface ConsentResponse {
   grantedBy: string;
   grantedAt: string;
   revokedAt: string | null;
+}
+
+export interface MonthlyReportResponse {
+  id: string;
+  clinicId: string;
+  period: string;
+  status: ReportStatus;
+  generatedAt: string;
+  submittedAt: string | null;
+  submissionError: string | null;
+  values: Partial<Record<ReportIndicator, number>>;
+}
+
+export interface SyncConflictResponse {
+  id: string;
+  patientId: string;
+  idempotencyKey: string;
+  expectedVersion: number;
+  serverCurrentVersion: number;
+  requestedPhone: string | null;
+  requestedNationalId: string | null;
+  clientRecordedAt: string;
+  status: SyncConflictStatus;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  accepted: boolean | null;
 }
 
 export interface ApiErrorBody {
