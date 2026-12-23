@@ -1,0 +1,94 @@
+// Mirrors the backend's DTOs (see ../../../backend/src/main/java/ug/minihie)
+// by hand rather than generating them - this is a thin demo client, not a
+// production integration, so a generated OpenAPI client would be more
+// machinery than Stage 7's purpose calls for.
+
+export type Role = "CLINICIAN" | "RECORDS_OFFICER" | "ADMIN";
+export type Gender = "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
+export type EncounterStatus = "PLANNED" | "IN_PROGRESS" | "FINISHED";
+export type EncounterClass = "AMBULATORY" | "EMERGENCY" | "INPATIENT";
+export type MatchCandidateStatus = "PENDING" | "CONFIRMED_MATCH" | "REJECTED";
+
+export interface LoginResponse {
+  token: string;
+  role: Role;
+  clinicId: string | null;
+}
+
+export interface PatientResponse {
+  id: string;
+  fhirId: string | null;
+  givenName: string;
+  familyName: string;
+  birthDate: string;
+  gender: Gender;
+  nationalId: string | null;
+  phone: string | null;
+  clinicId: string;
+  createdAt: string;
+  mergedIntoId: string | null;
+  version: number;
+}
+
+export interface EncounterResponse {
+  id: string;
+  fhirId: string | null;
+  patientId: string;
+  clinicId: string;
+  status: EncounterStatus;
+  encounterClass: EncounterClass;
+  startedAt: string;
+  endedAt: string | null;
+  reasonText: string | null;
+}
+
+export interface ConditionResponse {
+  id: string;
+  fhirId: string | null;
+  encounterId: string;
+  patientId: string;
+  icdCode: string;
+  icdDisplay: string;
+  recordedAt: string;
+}
+
+export interface PatientDetailResponse {
+  patient: PatientResponse;
+  encounters: EncounterResponse[];
+}
+
+export interface PossibleMatch {
+  patientId: string;
+  score: number;
+}
+
+export interface PatientRegistrationResponse {
+  patient: PatientResponse;
+  matchStatus: "CREATED" | "AUTO_MATCHED" | "POSSIBLE_MATCH";
+  possibleMatches: PossibleMatch[];
+}
+
+export interface MatchCandidateResponse {
+  id: string;
+  patientAId: string;
+  patientBId: string;
+  score: number;
+  scoreBreakdown: string;
+  status: MatchCandidateStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface ConsentResponse {
+  id: string;
+  patientId: string;
+  clinicId: string;
+  grantedBy: string;
+  grantedAt: string;
+  revokedAt: string | null;
+}
+
+export interface ApiErrorBody {
+  message: string;
+}

@@ -1,0 +1,129 @@
+import type {
+  ConditionResponse,
+  ConsentResponse,
+  EncounterClass,
+  EncounterStatus,
+  LoginResponse,
+  MatchCandidateResponse,
+  MatchCandidateStatus,
+  PatientDetailResponse,
+  PatientRegistrationResponse,
+  PatientResponse,
+} from "./types";
+
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// One shared request helper rather than a generated client - see types.ts.
+// Attaches the bearer token when present, and always throws ApiError with
+// the backend's own {"message": "..."} body (see GlobalExceptionHandler on
+// the backend) so callers can show the real reason, not a generic failure.
+async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+
+  if (!response.ok) {
+    let message = `request failed with status ${response.status}`;
+    try {
+      const body = await response.json();
+      if (body?.message) message = body.message;
+    } catch {
+      // body wasn't JSON - keep the generic message
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return response.json() as Promise<T>;
+}
+
+export function login(username: string, password: string): Promise<LoginResponse> {
+  return request<LoginResponse>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export interface PatientRegistrationInput {
+  givenName: string;
+  familyName: string;
+  birthDate: string;
+  gender: string;
+  nationalId?: string;
+  phone?: string;
+  clinicId: string;
+}
+
+export function registerPatient(token: string, input: PatientRegistrationInput): Promise<PatientRegistrationResponse> {
+  return request<PatientRegistrationResponse>("/patients", { method: "POST", body: JSON.stringify(input) }, token);
+}
+
+export function getPatient(token: string, patientId: string): Promise<PatientDetailResponse> {
+  return request<PatientDetailResponse>(`/patients/${patientId}`, {}, token);
+}
+
+export function listPatientsByClinic(token: string, clinicId: string): Promise<PatientResponse[]> {
+  return request<PatientResponse[]>(`/patients?clinicId=${clinicId}`, {}, token);
+}
+
+export function getConditions(token: string, patientId: string): Promise<ConditionResponse[]> {
+  return request<ConditionResponse[]>(`/patients/${patientId}/conditions`, {}, token);
+}
+
+export interface EncounterInput {
+  clinicId: string;
+  status: EncounterStatus;
+  encounterClass: EncounterClass;
+  startedAt: string;
+  endedAt?: string;
+  reasonText?: string;
+}
+
+export function createEncounter(token: string, patientId: string, input: EncounterInput) {
+  return request(`/patients/${patientId}/encounters`, { method: "POST", body: JSON.stringify(input) }, token);
+}
+
+export function listMatchCandidates(token: string, status: MatchCandidateStatus = "PENDING"): Promise<MatchCandidateResponse[]> {
+  return request<MatchCandidateResponse[]>(`/match-candidates?status=${status.toLowerCase()}`, {}, token);
+}
+
+export function confirmMatch(token: string, candidateId: string, reviewedBy: string): Promise<MatchCandidateResponse> {
+  return request<MatchCandidateResponse>(
+    `/match-candidates/${candidateId}/confirm`,
+    { method: "POST", body: JSON.stringify({ reviewedBy }) },
+    token,
+  );
+}
+
+export function rejectMatch(token: string, candidateId: string, reviewedBy: string): Promise<MatchCandidateResponse> {
+  return request<MatchCandidateResponse>(
+    `/match-candidates/${candidateId}/reject`,
+    { method: "POST", body: JSON.stringify({ reviewedBy }) },
+    token,
+  );
+}
+
+export function grantConsent(token: string, patientId: string, clinicId: string): Promise<ConsentResponse> {
+  return request<ConsentResponse>(`/patients/${patientId}/consents`, { method: "POST", body: JSON.stringify({ clinicId }) }, token);
+}
+
+export function listConsents(token: string, patientId: string): Promise<ConsentResponse[]> {
+  return request<ConsentResponse[]>(`/patients/${patientId}/consents`, {}, token);
+}
