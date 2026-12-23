@@ -1,5 +1,6 @@
 package ug.minihie.common;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -37,6 +38,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ErrorResponse> handleConflict(IllegalStateException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(ex.getMessage()));
+    }
+
+    // Hibernate's own @Version check, thrown if two requests race to save
+    // the same patient within the same moment - distinct from
+    // PatientService.updateContact's explicit expectedVersion comparison
+    // (an IllegalStateException), which catches staleness across separate
+    // requests rather than a true concurrent-transaction collision. See
+    // docs/PLAN.md Stage 6.
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLock(OptimisticLockingFailureException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse("patient was modified concurrently, please retry"));
     }
 
     // Thrown by ObservationService when a request sets both or neither of
