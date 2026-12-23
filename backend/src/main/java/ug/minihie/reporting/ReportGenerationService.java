@@ -1,6 +1,7 @@
 package ug.minihie.reporting;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import ug.minihie.audit.AuditLogService;
 import ug.minihie.clinic.ClinicRepository;
 import ug.minihie.common.NotFoundException;
@@ -45,10 +46,16 @@ public class ReportGenerationService {
         this.auditLogService = auditLogService;
     }
 
+    // Needs an active transaction because deleteByReportId below is a
+    // derived bulk delete query - those run directly against the database
+    // and throw TransactionRequiredException without one, same reasoning
+    // as MatchCandidateService.confirm's reassignPatient call.
+    //
     // Safe to call again for the same clinic+period - regenerates the
     // numbers from scratch and resets status to DRAFT, so a report that
     // was already submitted needs a fresh POST .../submit afterward
     // rather than silently keeping a stale SUBMITTED status.
+    @Transactional
     public MonthlyReportResponse generate(UUID clinicId, String period) {
         if (!clinicRepository.existsById(clinicId)) {
             throw new NotFoundException("clinic not found: " + clinicId);
