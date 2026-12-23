@@ -3,6 +3,7 @@ package ug.minihie.patient;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,6 +19,10 @@ public class PatientController {
         this.patientService = patientService;
     }
 
+    // Only a clinician registers patients - they're the one physically at
+    // a clinic doing it. PatientService.register further checks the
+    // clinicId in the request matches the clinician's own clinic.
+    @PreAuthorize("hasRole('CLINICIAN')")
     @PostMapping
     public ResponseEntity<PatientRegistrationResponse> register(@Valid @RequestBody PatientRegistrationRequest request) {
         PatientRegistrationResponse response = patientService.register(request);
