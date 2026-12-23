@@ -1,0 +1,86 @@
+package ug.minihie.matching;
+
+import org.springframework.stereotype.Service;
+import ug.minihie.common.NotFoundException;
+import ug.minihie.encounter.EncounterRepository;
+import ug.minihie.patient.Patient;
+import ug.minihie.patient.PatientRepository;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class MatchCandidateService {
+
+    private final MatchCandidateRepository matchCandidateRepository;
+    private final PatientRepository patientRepository;
+    private final EncounterRepository encounterRepository;
+
+    public MatchCandidateService(MatchCandidateRepository matchCandidateRepository,
+                                  PatientRepository patientRepository, EncounterRepository encounterRepository) {
+        this.matchCandidateRepository = matchCandidateRepository;
+        this.patientRepository = patientRepository;
+        this.encounterRepository = encounterRepository;
+    }
+
+    public List<MatchCandidateResponse> listByStatus(MatchCandidateStatus status) {
+        return matchCandidateRepository.findByStatus(status)
+                .stream()
+                .map(MatchCandidateResponse::from)
+                .toList();
+    }
+
+    // Merges the two patients a human reviewer confirmed are the same
+    // person. The older record survives - picked as the rule because the
+    // older registration is more likely to already have real history
+    // attached to it (see docs/PLAN.md Stage 2's open decision on merge
+    // direction, now locked in).
+    public MatchCandidateResponse confirm(UUID candidateId, ReviewDecisionRequest request) {
+        MatchCandidate candidate = requirePending(candidateId);
+
+        Patient patientA = requirePatient(candidate.getPatientAId());
+        Patient patientB = requirePatient(candidate.getPatientBId());
+
+        Patient survivor = patientA.getCreatedAt().isBefore(patientB.getCreatedAt()) ? patientA : patientB;
+        Patient loser = (survivor == patientA) ? patientB : patientA;
+
+        encounterRepository.reassignPatient(loser.getId(), survivor.getId());
+        loser.setMergedIntoId(survivor.getId());
+        patientRepository.save(loser);
+
+        candidate.setStatus(MatchCandidateStatus.CONFIRMED_MATCH);
+        candidate.setReviewedBy(request.reviewedBy());
+        candidate.setReviewedAt(Instant.now());
+        matchCandidateRepository.save(candidate);
+
+        return MatchCandidateResponse.from(candidate);
+    }
+
+    public MatchCandidateResponse reject(UUID candidateId, ReviewDecisionRequest request) {
+        MatchCandidate candidate = requirePending(candidateId);
+
+        candidate.setStatus(MatchCandidateStatus.REJECTED);
+        candidate.setReviewedBy(request.reviewedBy());
+        candidate.setReviewedAt(Instant.now());
+        matchCandidateRepository.save(candidate);
+
+        return MatchCandidateResponse.from(candidate);
+    }
+
+    private MatchCandidate requirePending(UUID candidateId) {
+        MatchCandidate candidate = matchCandidateRepository.findById(candidateId)
+                .orElseThrow(() -> new NotFoundException("match candidate not found: " + candidateId));
+
+        if (candidate.getStatus() != MatchCandidateStatus.PENDING) {
+            throw new IllegalStateException("match candidate already reviewed: " + candidateId);
+        }
+
+        return candidate;
+    }
+
+    private Patient requirePatient(UUID patientId) {
+        return patientRepository.findById(patientId)
+                .orElseThrow(() -> new NotFoundException("patient not found: " + patientId));
+    }
+}
