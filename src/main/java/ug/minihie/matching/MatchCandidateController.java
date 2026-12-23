@@ -1,10 +1,15 @@
 package ug.minihie.matching;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
+// Reviewing Stage 2's match queue is a records-office/admin job - a
+// clinician doesn't get to see or decide on duplicate-patient merges
+// across the whole system, only their own clinic's work.
+@PreAuthorize("hasAnyRole('RECORDS_OFFICER', 'ADMIN')")
 @RestController
 @RequestMapping("/match-candidates")
 public class MatchCandidateController {
