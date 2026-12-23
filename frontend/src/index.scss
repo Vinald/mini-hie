@@ -1,0 +1,33 @@
+// Carbon Design System - the same design system OpenMRS 3's frontend uses,
+// which fits this project's health-sector theme. Pulls in Carbon's reset,
+// type, grid, and every component's styles in one go; fine for a thin
+// demo frontend's bundle size, not something you'd want unmodified in a
+// large production app.
+@use "@carbon/react";
+
+body {
+  margin: 0;
+}
+
+.mini-hie-content {
+  padding: 2rem;
+  max-width: 960px;
+}
+
+.mini-hie-callout {
+  margin-bottom: 1rem;
+}
+
+.mini-hie-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.mini-hie-session-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: white;
+  font-size: 0.8rem;
+  padding-right: 1rem;
+}
