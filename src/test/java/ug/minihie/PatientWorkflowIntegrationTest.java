@@ -1,21 +1,24 @@
 package ug.minihie;
 
 import ca.uhn.fhir.rest.client.api.IGenericClient;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Order;
-import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,18 +28,15 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 // Exercises the full stack - real MySQL (via Testcontainers), real Flyway
-// migrations, real Hibernate schema validation, real controllers/services -
+// migrations, real Hibernate schema validation, real controllers/services
+// including Stage 4's Spring Security + JWT auth and consent enforcement -
 // the same wiring that caught the column-naming, column-type, and missing
 // @Transactional bugs found by hand during Stage 1-3 development. The FHIR
-// client is mocked so this test never depends on a running HAPI server;
-// PatientService/EncounterService/etc.'s "log and skip" FHIR-mirroring
-// design (see PatientService.mirrorToFhir) means a misbehaving mock client
-// should never break the rest of a request, which this test incidentally
-// also verifies.
+// client is mocked so this test never depends on a running HAPI server.
 //
-// Methods run in a fixed order because later steps build on patients and
-// encounters created by earlier ones - this is one connected workflow
-// walkthrough, not a set of independent cases.
+// Methods run in a fixed order because later steps build on patients,
+// encounters, and tokens created by earlier ones - this is one connected
+// workflow walkthrough, not a set of independent cases.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @Testcontainers
@@ -61,10 +61,17 @@ class PatientWorkflowIntegrationTest {
     @Autowired
     private TestRestTemplate restTemplate;
 
-    // Demo clinic id seeded by V4__insert_demo_data.sql - reused here
-    // rather than creating a clinic through the API, since there is no
-    // clinic-creation endpoint (clinics are fixture data for this project).
+    // Demo clinics/accounts seeded by V4__insert_demo_data.sql and
+    // V12__create_user_table.sql - reused here rather than creating fresh
+    // fixtures, since there's no account-creation endpoint for this
+    // project (see User's comment).
     private static final UUID CLINIC_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID CLINIC_B = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final String DEMO_PASSWORD = "password123";
+
+    private static String clinicianKampalaToken;
+    private static String clinicianEntebbeToken;
+    private static String recordsOfficerToken;
 
     private static UUID patientAId;
     private static UUID encounterId;
@@ -74,7 +81,36 @@ class PatientWorkflowIntegrationTest {
 
     @Test
     @Order(1)
-    void registersANewPatient() {
+    void logsInAsEachDemoAccount() {
+        clinicianKampalaToken = login("clinician.kampala");
+        clinicianEntebbeToken = login("clinician.entebbe");
+        recordsOfficerToken = login("records.officer");
+
+        assertNotNull(clinicianKampalaToken);
+        assertNotNull(clinicianEntebbeToken);
+        assertNotNull(recordsOfficerToken);
+    }
+
+    @Test
+    @Order(2)
+    void loginWithWrongPasswordIsRejected() {
+        ResponseEntity<Map> response = restTemplate.postForEntity(
+                "/auth/login", Map.of("username", "clinician.kampala", "password", "wrong"), Map.class);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    @Order(3)
+    void anUnauthenticatedRequestIsRejected() {
+        ResponseEntity<Map> response = restTemplate.getForEntity("/patients/" + UUID.randomUUID(), Map.class);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    @Order(4)
+    void registersANewPatientAtTheClinicianOwnClinic() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("givenName", "Moses");
         body.put("familyName", "Kato");
@@ -82,7 +118,7 @@ class PatientWorkflowIntegrationTest {
         body.put("gender", "MALE");
         body.put("clinicId", CLINIC_A.toString());
 
-        ResponseEntity<Map> response = restTemplate.postForEntity("/patients", body, Map.class);
+        ResponseEntity<Map> response = post("/patients", body, clinicianKampalaToken);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals("CREATED", response.getBody().get("matchStatus"));
@@ -93,9 +129,26 @@ class PatientWorkflowIntegrationTest {
     }
 
     @Test
-    @Order(2)
-    void fetchesTheRegisteredPatientWithEmptyHistory() {
-        ResponseEntity<Map> response = restTemplate.getForEntity("/patients/" + patientAId, Map.class);
+    @Order(5)
+    void registeringAtAnotherClinicIsForbidden() {
+        // clinician.entebbe belongs to Clinic B, but the request claims
+        // Clinic A - CurrentUserProvider.requireClinic should reject this.
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("givenName", "Someone");
+        body.put("familyName", "Else");
+        body.put("birthDate", "2000-01-01");
+        body.put("gender", "FEMALE");
+        body.put("clinicId", CLINIC_A.toString());
+
+        ResponseEntity<Map> response = post("/patients", body, clinicianEntebbeToken);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    @Order(6)
+    void theRegisteringClinicCanViewItsOwnPatient() {
+        ResponseEntity<Map> response = get("/patients/" + patientAId, clinicianKampalaToken);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         List<?> encounters = (List<?>) response.getBody().get("encounters");
@@ -103,7 +156,28 @@ class PatientWorkflowIntegrationTest {
     }
 
     @Test
-    @Order(3)
+    @Order(7)
+    void aDifferentClinicCannotViewThePatientWithoutConsent() {
+        // Stage 4's "fully enforced" consent rule - see
+        // docs/PLAN.md and PatientAccessGuard.
+        ResponseEntity<Map> response = get("/patients/" + patientAId, clinicianEntebbeToken);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    @Order(8)
+    void grantingConsentLetsTheOtherClinicView() {
+        ResponseEntity<Map> grantResponse = post(
+                "/patients/" + patientAId + "/consents", Map.of("clinicId", CLINIC_B.toString()), clinicianKampalaToken);
+        assertEquals(HttpStatus.CREATED, grantResponse.getStatusCode());
+
+        ResponseEntity<Map> viewResponse = get("/patients/" + patientAId, clinicianEntebbeToken);
+        assertEquals(HttpStatus.OK, viewResponse.getStatusCode());
+    }
+
+    @Test
+    @Order(9)
     void recordsAVisitForThePatient() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("clinicId", CLINIC_A.toString());
@@ -112,31 +186,27 @@ class PatientWorkflowIntegrationTest {
         body.put("startedAt", "2026-12-23T09:00:00Z");
         body.put("reasonText", "Checkup");
 
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                "/patients/" + patientAId + "/encounters", body, Map.class);
+        ResponseEntity<Map> response = post("/patients/" + patientAId + "/encounters", body, clinicianKampalaToken);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         encounterId = UUID.fromString((String) response.getBody().get("id"));
     }
 
     @Test
-    @Order(4)
+    @Order(10)
     void recordsADiagnosisLooksUpIcdDisplayServerSide() {
-        Map<String, Object> body = Map.of("icdCode", "B50");
-
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                "/encounters/" + encounterId + "/conditions", body, Map.class);
+        ResponseEntity<Map> response = post(
+                "/encounters/" + encounterId + "/conditions", Map.of("icdCode", "B50"), clinicianKampalaToken);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals("Plasmodium falciparum malaria", response.getBody().get("icdDisplay"));
     }
 
     @Test
-    @Order(5)
+    @Order(11)
     void ordersALabTestAndSubmittingAFinalResultCompletesIt() {
-        Map<String, Object> orderBody = Map.of("loincCode", "718-7");
-        ResponseEntity<Map> orderResponse = restTemplate.postForEntity(
-                "/encounters/" + encounterId + "/service-requests", orderBody, Map.class);
+        ResponseEntity<Map> orderResponse = post(
+                "/encounters/" + encounterId + "/service-requests", Map.of("loincCode", "718-7"), clinicianKampalaToken);
 
         assertEquals(HttpStatus.CREATED, orderResponse.getStatusCode());
         assertEquals("ACTIVE", orderResponse.getBody().get("status"));
@@ -146,17 +216,16 @@ class PatientWorkflowIntegrationTest {
         resultBody.put("valueQuantity", 13.5);
         resultBody.put("valueUnit", "g/dL");
         resultBody.put("status", "FINAL");
-        ResponseEntity<Map> resultResponse = restTemplate.postForEntity(
-                "/service-requests/" + serviceRequestId + "/observations", resultBody, Map.class);
+        ResponseEntity<Map> resultResponse = post(
+                "/service-requests/" + serviceRequestId + "/observations", resultBody, clinicianKampalaToken);
         assertEquals(HttpStatus.CREATED, resultResponse.getStatusCode());
 
-        ResponseEntity<Map> orderAfter = restTemplate.getForEntity(
-                "/service-requests/" + serviceRequestId, Map.class);
+        ResponseEntity<Map> orderAfter = get("/service-requests/" + serviceRequestId, clinicianKampalaToken);
         assertEquals("COMPLETED", orderAfter.getBody().get("status"));
     }
 
     @Test
-    @Order(6)
+    @Order(12)
     void aNoisyNearDuplicateIsQueuedAsAPossibleMatchNotAutoMerged() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("givenName", "Moses");
@@ -165,7 +234,7 @@ class PatientWorkflowIntegrationTest {
         body.put("gender", "MALE");
         body.put("clinicId", CLINIC_A.toString());
 
-        ResponseEntity<Map> response = restTemplate.postForEntity("/patients", body, Map.class);
+        ResponseEntity<Map> response = post("/patients", body, clinicianKampalaToken);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals("POSSIBLE_MATCH", response.getBody().get("matchStatus"));
@@ -179,9 +248,17 @@ class PatientWorkflowIntegrationTest {
     }
 
     @Test
-    @Order(7)
-    void thePossibleMatchAppearsInThePendingReviewQueue() {
-        ResponseEntity<List> response = restTemplate.getForEntity("/match-candidates?status=pending", List.class);
+    @Order(13)
+    void aClinicianCannotReviewTheMatchQueue() {
+        ResponseEntity<Map> response = get("/match-candidates?status=pending", clinicianKampalaToken, Map.class);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    @Order(14)
+    void thePossibleMatchAppearsInTheRecordsOfficersReviewQueue() {
+        ResponseEntity<List> response = get("/match-candidates?status=pending", recordsOfficerToken, List.class);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         List<Map<String, Object>> candidates = response.getBody();
@@ -192,48 +269,70 @@ class PatientWorkflowIntegrationTest {
     }
 
     @Test
-    @Order(8)
+    @Order(15)
     void confirmingTheMatchMergesTheNewerPatientIntoTheOlderOne() {
-        Map<String, Object> body = Map.of("reviewedBy", "integration-test");
-
-        ResponseEntity<Map> confirmResponse = restTemplate.postForEntity(
-                "/match-candidates/" + matchCandidateId + "/confirm", body, Map.class);
+        ResponseEntity<Map> confirmResponse = post(
+                "/match-candidates/" + matchCandidateId + "/confirm",
+                Map.of("reviewedBy", "integration-test"), recordsOfficerToken);
         assertEquals(HttpStatus.OK, confirmResponse.getStatusCode());
         assertEquals("CONFIRMED_MATCH", confirmResponse.getBody().get("status"));
 
-        ResponseEntity<Map> loserAfter = restTemplate.getForEntity(
-                "/patients/" + possibleMatchPatientId, Map.class);
+        // Records officers bypass consent (see PatientAccessGuard), so
+        // this check uses that token regardless of which clinic the
+        // merged-away patient belonged to.
+        ResponseEntity<Map> loserAfter = get("/patients/" + possibleMatchPatientId, recordsOfficerToken);
         Map<String, Object> loserPatient = (Map<String, Object>) loserAfter.getBody().get("patient");
         assertEquals(patientAId.toString(), loserPatient.get("mergedIntoId"));
     }
 
     @Test
-    @Order(9)
+    @Order(16)
     void confirmingTheSameCandidateAgainReturnsConflict() {
-        Map<String, Object> body = Map.of("reviewedBy", "integration-test");
-
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                "/match-candidates/" + matchCandidateId + "/confirm", body, Map.class);
+        ResponseEntity<Map> response = post(
+                "/match-candidates/" + matchCandidateId + "/confirm",
+                Map.of("reviewedBy", "integration-test"), recordsOfficerToken);
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
     }
 
     @Test
-    @Order(10)
+    @Order(17)
     void fetchingAnUnknownPatientReturnsNotFound() {
-        ResponseEntity<Map> response = restTemplate.getForEntity(
-                "/patients/" + UUID.randomUUID(), Map.class);
+        ResponseEntity<Map> response = get("/patients/" + UUID.randomUUID(), recordsOfficerToken);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
     }
 
     @Test
-    @Order(11)
+    @Order(18)
     void registeringWithMissingRequiredFieldsReturnsBadRequest() {
-        Map<String, Object> body = Map.of("clinicId", CLINIC_A.toString());
-
-        ResponseEntity<Map> response = restTemplate.postForEntity("/patients", body, Map.class);
+        ResponseEntity<Map> response = post("/patients", Map.of("clinicId", CLINIC_A.toString()), clinicianKampalaToken);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    private String login(String username) {
+        ResponseEntity<Map> response = restTemplate.postForEntity(
+                "/auth/login", Map.of("username", username, "password", DEMO_PASSWORD), Map.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        return (String) response.getBody().get("token");
+    }
+
+    private HttpHeaders authHeaders(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return headers;
+    }
+
+    private ResponseEntity<Map> post(String path, Object body, String token) {
+        return restTemplate.exchange(path, HttpMethod.POST, new HttpEntity<>(body, authHeaders(token)), Map.class);
+    }
+
+    private ResponseEntity<Map> get(String path, String token) {
+        return get(path, token, Map.class);
+    }
+
+    private <T> ResponseEntity<T> get(String path, String token, Class<T> responseType) {
+        return restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(authHeaders(token)), responseType);
     }
 }
