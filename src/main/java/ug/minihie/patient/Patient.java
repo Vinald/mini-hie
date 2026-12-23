@@ -5,6 +5,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -19,6 +21,9 @@ import java.util.UUID;
 public class Patient {
 
     @Id
+    // Forces CHAR(36) storage to match the migration - see Clinic.id for
+    // why this is needed on every UUID column under MySQL.
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID id;
 
     // Null until a matching FHIR Patient resource has been created on the
@@ -38,6 +43,7 @@ public class Patient {
     private String nationalId;
     private String phone;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     private UUID clinicId;
     private Instant createdAt;
 
