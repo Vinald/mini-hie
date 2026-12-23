@@ -1,16 +1,24 @@
 services:
   # The app's own database, owned by Flyway migrations in
   # src/main/resources/db/migration.
-  postgres:
-    image: postgres:16
+  mysql:
+    image: mysql:8.4
     environment:
-      POSTGRES_DB: minihie
-      POSTGRES_USER: minihie
-      POSTGRES_PASSWORD: minihie
+      MYSQL_DATABASE: minihie
+      MYSQL_USER: minihie
+      MYSQL_PASSWORD: minihie
+      MYSQL_ROOT_PASSWORD: root
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - minihie-postgres-data:/var/lib/postgresql/data
+      - minihie-mysql-data:/var/lib/mysql
+    # The app waits on this healthcheck before starting, so it doesn't try
+    # to connect before MySQL has finished its first-boot initialization.
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   # A real FHIR R4 server. We call this over HTTP to mirror our own
   # Patient/Encounter records as FHIR resources, rather than embedding a
@@ -24,5 +32,26 @@ services:
     ports:
       - "8081:8080"
 
+  # The app itself, built from the project's own Dockerfile. This is what
+  # makes "docker compose up" bring up the whole system, not just its
+  # dependencies - no local Maven/JDK install needed to run it.
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      # Overrides application.yml's localhost defaults to use the other
+      # containers' service names, since "localhost" inside this container
+      # would mean the app container itself, not its sibling containers.
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/minihie
+      SPRING_DATASOURCE_USERNAME: minihie
+      SPRING_DATASOURCE_PASSWORD: minihie
+      HAPI_FHIR_BASE_URL: http://hapi-fhir:8080/fhir
+    depends_on:
+      mysql:
+        condition: service_healthy
+      hapi-fhir:
+        condition: service_started
+
 volumes:
-  minihie-postgres-data:
+  minihie-mysql-data:
