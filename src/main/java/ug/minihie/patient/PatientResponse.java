@@ -17,7 +17,8 @@ public record PatientResponse(
         String nationalId,
         String phone,
         UUID clinicId,
-        Instant createdAt
+        Instant createdAt,
+        UUID mergedIntoId
 ) {
     public static PatientResponse from(Patient patient) {
         return new PatientResponse(
@@ -30,6 +31,7 @@ public record PatientResponse(
                 patient.getNationalId(),
                 patient.getPhone(),
                 patient.getClinicId(),
-                patient.getCreatedAt());
+                patient.getCreatedAt(),
+                patient.getMergedIntoId());
     }
 }
