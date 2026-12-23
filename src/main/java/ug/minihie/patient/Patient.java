@@ -1,0 +1,104 @@
+package ug.minihie.patient;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+// Our own record of a patient, kept in Postgres. A mirrored FHIR Patient
+// resource is created on the HAPI server by PatientService, and its id is
+// stored back here in fhirId - this entity is the source of truth, FHIR is
+// the interoperability layer on top of it, not the other way round.
+@Entity
+@Table(name = "patient")
+public class Patient {
+
+    @Id
+    private UUID id;
+
+    // Null until a matching FHIR Patient resource has been created on the
+    // HAPI server. See PatientService.register().
+    private String fhirId;
+
+    private String givenName;
+    private String familyName;
+    private LocalDate birthDate;
+
+    @Enumerated(EnumType.STRING)
+    private Gender gender;
+
+    // Nullable on purpose - see docs/PLAN.md Stage 2 for why a missing
+    // national ID or a phone shared across a household is the normal case
+    // here, not an edge case.
+    private String nationalId;
+    private String phone;
+
+    private UUID clinicId;
+    private Instant createdAt;
+
+    protected Patient() {
+        // required by JPA
+    }
+
+    public Patient(UUID id, String givenName, String familyName, LocalDate birthDate,
+                    Gender gender, String nationalId, String phone, UUID clinicId, Instant createdAt) {
+        this.id = id;
+        this.givenName = givenName;
+        this.familyName = familyName;
+        this.birthDate = birthDate;
+        this.gender = gender;
+        this.nationalId = nationalId;
+        this.phone = phone;
+        this.clinicId = clinicId;
+        this.createdAt = createdAt;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public String getFhirId() {
+        return fhirId;
+    }
+
+    public void setFhirId(String fhirId) {
+        this.fhirId = fhirId;
+    }
+
+    public String getGivenName() {
+        return givenName;
+    }
+
+    public String getFamilyName() {
+        return familyName;
+    }
+
+    public LocalDate getBirthDate() {
+        return birthDate;
+    }
+
+    public Gender getGender() {
+        return gender;
+    }
+
+    public String getNationalId() {
+        return nationalId;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public UUID getClinicId() {
+        return clinicId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+}
