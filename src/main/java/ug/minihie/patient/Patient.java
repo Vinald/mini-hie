@@ -5,6 +5,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -52,6 +53,15 @@ public class Patient {
     // see V5__create_match_candidate_table.sql for why.
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID mergedIntoId;
+
+    // Hibernate bumps this automatically on every save - never set
+    // directly. Stage 6's optimistic-concurrency check (PATCH
+    // /patients/{id}, SyncBatchService's UPSERT_PATIENT_CONTACT handling)
+    // compares a caller's last-seen version against this one to detect a
+    // conflicting edit, rather than blindly overwriting - see
+    // docs/PLAN.md Stage 6.
+    @Version
+    private long version;
 
     protected Patient() {
         // required by JPA
@@ -120,5 +130,17 @@ public class Patient {
 
     public void setMergedIntoId(UUID mergedIntoId) {
         this.mergedIntoId = mergedIntoId;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    // Only ever used by Stage 6's contact-update path (PATCH
+    // /patients/{id} and the sync batch processor) - every other write in
+    // this project only ever creates new rows.
+    public void updateContact(String phone, String nationalId) {
+        this.phone = phone;
+        this.nationalId = nationalId;
     }
 }

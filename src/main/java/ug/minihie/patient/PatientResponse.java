@@ -18,7 +18,11 @@ public record PatientResponse(
         String phone,
         UUID clinicId,
         Instant createdAt,
-        UUID mergedIntoId
+        UUID mergedIntoId,
+        // A caller needs this to make a future PATCH /patients/{id} or
+        // offline-queued contact edit against the version they actually
+        // read - see docs/PLAN.md Stage 6.
+        long version
 ) {
     public static PatientResponse from(Patient patient) {
         return new PatientResponse(
@@ -32,6 +36,7 @@ public record PatientResponse(
                 patient.getPhone(),
                 patient.getClinicId(),
                 patient.getCreatedAt(),
-                patient.getMergedIntoId());
+                patient.getMergedIntoId(),
+                patient.getVersion());
     }
 }
