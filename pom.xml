@@ -90,12 +90,15 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Spins up a real throwaway Postgres in Docker for integration
+        <!-- Spins up a real throwaway MySQL in Docker for integration
              tests, so tests run against the real database engine instead
-             of an in-memory stand-in that can behave differently. -->
+             of an in-memory stand-in that can behave differently - this is
+             what caught the schema-validation and transaction bugs during
+             manual testing, and a test suite should catch those the same
+             way instead of relying on someone running the app by hand. -->
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>postgresql</artifactId>
+            <artifactId>mysql</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
