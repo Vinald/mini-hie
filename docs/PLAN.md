@@ -36,9 +36,12 @@ be useful.
 | 4 | Shared patient history | Consent, access roles, audit logs |
 | 5 | Monthly reports sent to DHIS2 | How patient data becomes national statistics |
 | 6 | Offline clinics that sync later | Conflict handling and unreliable internet |
+| 7 (optional, later) | Standalone React frontend | Consuming your own API as a real client would, separate from the backend's own concerns |
 
 Stage 2 is the most valuable: patient matching is a real, difficult problem
-and a strong interview topic.
+and a strong interview topic. Stage 7 is optional and comes last — it's a
+demo layer on top of the finished backend, not where this project's core
+learning value is.
 
 ## Technology
 
@@ -285,6 +288,34 @@ How patient data becomes national statistics. To be planned later.
 ## Stage 6 — Offline clinics that sync later (not yet detailed)
 
 Conflict handling and unreliable internet. To be planned later.
+
+## Stage 7 — Standalone React frontend (optional, later)
+
+**Goal:** a real UI for the API built in Stages 1-6 - register a patient,
+see a possible-match review queue, browse visit history, record a
+diagnosis/lab order - built as its own separate project, not bolted onto
+the Spring Boot app.
+
+**Why separate, not embedded:** the backend's whole point is to be a
+standalone API a real client could consume (that's what Stage 2's
+`matchStatus` response and the FHIR mirroring are for). A frontend living
+in its own repo/folder, calling the API over HTTP like any other client
+would, keeps that boundary honest instead of letting the UI quietly depend
+on backend internals.
+
+**Scope (sketch, to be detailed when this stage starts):**
+- React + Vite, calling the REST endpoints already documented in Stages 1-3
+- Patient registration form, patient search/detail with visit history
+- Stage 2's match-candidate review queue as an actual screen (the most
+  interesting UI to build, since it's a real workflow, not just a CRUD form)
+- No auth UI until Stage 4 exists on the backend
+
+**Decisions already locked in:**
+- Framework: React.
+- Deployment: separate from the backend - own `Dockerfile`/dev server, not
+  added to the existing `docker-compose.yml` app service.
+- Timing: built last, after the backend stages are functional - this is a
+  demo/consumption layer, not core to the project's learning goals.
 
 ---
 
