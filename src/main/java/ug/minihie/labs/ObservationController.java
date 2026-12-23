@@ -3,6 +3,7 @@ package ug.minihie.labs;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -16,6 +17,7 @@ public class ObservationController {
         this.observationService = observationService;
     }
 
+    @PreAuthorize("hasRole('CLINICIAN')")
     @PostMapping("/service-requests/{serviceRequestId}/observations")
     public ResponseEntity<ObservationResponse> create(@PathVariable UUID serviceRequestId,
                                                           @Valid @RequestBody ObservationRequest request) {

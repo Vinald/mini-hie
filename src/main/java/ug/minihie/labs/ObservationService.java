@@ -4,9 +4,12 @@ import ca.uhn.fhir.rest.client.api.IGenericClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import ug.minihie.encounter.Encounter;
+import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.fhir.ObservationFhirMapper;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.security.CurrentUserProvider;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -19,17 +22,22 @@ public class ObservationService {
     private final ObservationRepository observationRepository;
     private final ServiceRequestService serviceRequestService;
     private final PatientRepository patientRepository;
+    private final EncounterRepository encounterRepository;
     private final ObservationFhirMapper observationFhirMapper;
     private final IGenericClient fhirClient;
+    private final CurrentUserProvider currentUserProvider;
 
     public ObservationService(ObservationRepository observationRepository, ServiceRequestService serviceRequestService,
-                               PatientRepository patientRepository, ObservationFhirMapper observationFhirMapper,
-                               IGenericClient fhirClient) {
+                               PatientRepository patientRepository, EncounterRepository encounterRepository,
+                               ObservationFhirMapper observationFhirMapper, IGenericClient fhirClient,
+                               CurrentUserProvider currentUserProvider) {
         this.observationRepository = observationRepository;
         this.serviceRequestService = serviceRequestService;
         this.patientRepository = patientRepository;
+        this.encounterRepository = encounterRepository;
         this.observationFhirMapper = observationFhirMapper;
         this.fhirClient = fhirClient;
+        this.currentUserProvider = currentUserProvider;
     }
 
     public ObservationResponse create(UUID serviceRequestId, ObservationRequest request) {
@@ -40,6 +48,14 @@ public class ObservationService {
         }
 
         ServiceRequest serviceRequest = serviceRequestService.requireById(serviceRequestId);
+
+        // ServiceRequest doesn't carry its own clinicId - it's derived
+        // from the encounter it was ordered under, same as
+        // ConditionService/ServiceRequestService.create.
+        Encounter encounter = encounterRepository.findById(serviceRequest.getEncounterId())
+                .orElseThrow(() -> new ug.minihie.common.NotFoundException(
+                        "encounter not found: " + serviceRequest.getEncounterId()));
+        currentUserProvider.requireClinic(encounter.getClinicId());
 
         Observation observation = new Observation(
                 UUID.randomUUID(), serviceRequestId, request.valueQuantity(), request.valueUnit(),
