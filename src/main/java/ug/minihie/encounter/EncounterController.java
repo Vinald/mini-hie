@@ -3,6 +3,7 @@ package ug.minihie.encounter;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -16,6 +17,7 @@ public class EncounterController {
         this.encounterService = encounterService;
     }
 
+    @PreAuthorize("hasRole('CLINICIAN')")
     @PostMapping("/patients/{patientId}/encounters")
     public ResponseEntity<EncounterResponse> create(@PathVariable UUID patientId,
                                                       @Valid @RequestBody EncounterRequest request) {
@@ -23,6 +25,12 @@ public class EncounterController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    // Not consent-guarded like PatientService.getById - a known scope cut
+    // for Stage 4 (see docs/PLAN.md). Fetching a single encounter by its
+    // own id is typically done right after creating it, by the same
+    // clinician; the cross-clinic exposure Stage 4 is actually guarding
+    // against is reading a patient's full history, not one known
+    // encounter id you'd have to already know to ask for.
     @GetMapping("/encounters/{id}")
     public EncounterResponse getById(@PathVariable UUID id) {
         return encounterService.getById(id);

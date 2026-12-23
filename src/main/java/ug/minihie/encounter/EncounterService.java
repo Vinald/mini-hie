@@ -9,6 +9,7 @@ import ug.minihie.common.NotFoundException;
 import ug.minihie.fhir.EncounterFhirMapper;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.security.CurrentUserProvider;
 
 import java.util.UUID;
 
@@ -22,15 +23,17 @@ public class EncounterService {
     private final ClinicRepository clinicRepository;
     private final EncounterFhirMapper encounterFhirMapper;
     private final IGenericClient fhirClient;
+    private final CurrentUserProvider currentUserProvider;
 
     public EncounterService(EncounterRepository encounterRepository, PatientRepository patientRepository,
                              ClinicRepository clinicRepository, EncounterFhirMapper encounterFhirMapper,
-                             IGenericClient fhirClient) {
+                             IGenericClient fhirClient, CurrentUserProvider currentUserProvider) {
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
         this.clinicRepository = clinicRepository;
         this.encounterFhirMapper = encounterFhirMapper;
         this.fhirClient = fhirClient;
+        this.currentUserProvider = currentUserProvider;
     }
 
     public EncounterResponse create(UUID patientId, EncounterRequest request) {
@@ -40,6 +43,13 @@ public class EncounterService {
         if (!clinicRepository.existsById(request.clinicId())) {
             throw new NotFoundException("clinic not found: " + request.clinicId());
         }
+
+        // A visit is recorded at whichever clinic the patient is
+        // physically at - which may not be their own registering clinic
+        // (that's the cross-clinic scenario this whole project models) -
+        // but the clinician doing the recording must actually belong to
+        // that clinic.
+        currentUserProvider.requireClinic(request.clinicId());
 
         Encounter encounter = new Encounter(
                 UUID.randomUUID(),
