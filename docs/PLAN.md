@@ -1,0 +1,293 @@
+# mini-hie: Project Plan
+
+**Author:** Okiror Samuel Vinald
+**Started:** 23 December 2026
+
+A personal Java project to build a deeper understanding of how the health
+sector fits together, by building a small Health Information Exchange (HIE).
+
+## The idea
+
+A patient visits Clinic A, gets a lab test, then goes to Clinic B. Clinic B
+can find the same patient, see their history, and the Ministry gets its
+monthly totals. This project is the system in the middle that makes this
+work.
+
+## How this project will be built
+
+The first full pass through all six stages is built with AI assistance
+(Claude), with heavy inline comments explaining *why* code is structured the
+way it is, not just what it does. Once that reference build exists, the plan
+is to redesign and rebuild the system from scratch by hand, using this
+version as a worked example rather than a copy-paste source. The goal of
+that second pass is to internalize the design decisions, not just produce
+working code twice.
+
+## Build stages
+
+Each stage works on its own, so the project can stop at any point and still
+be useful.
+
+| Stage | Build | What it teaches |
+|---|---|---|
+| 1 | Patient registration and visits | How clinics work, FHIR `Patient` and `Encounter` |
+| 2 | Patient matching across clinics | Why duplicate records are hard: spelling variations, missing IDs, shared phones |
+| 3 | Diagnoses and lab orders/results | Medical coding: ICD-10 for diagnoses, LOINC for lab tests |
+| 4 | Shared patient history | Consent, access roles, audit logs |
+| 5 | Monthly reports sent to DHIS2 | How patient data becomes national statistics |
+| 6 | Offline clinics that sync later | Conflict handling and unreliable internet |
+
+Stage 2 is the most valuable: patient matching is a real, difficult problem
+and a strong interview topic.
+
+## Technology
+
+- **Language and framework:** Java 21, Spring Boot 3
+- **Build tool:** Maven
+- **Database:** PostgreSQL
+- **Health data standard:** FHIR R4, using HAPI FHIR
+- **Deployment:** Docker
+- **Architecture:** one application split into clean modules, not microservices
+- **Data:** made-up patient data only
+
+## Git workflow for this project
+
+- One-line commit messages, written in plain language, no AI attribution.
+- Commit often — each small working step (a new entity, a new endpoint, a
+  passing test) gets its own commit rather than one giant commit per stage.
+- `docs/PLAN.md` (this file) is the single place the overall plan lives and
+  gets updated as decisions are made, instead of scattering design notes
+  across code comments.
+
+---
+
+## Stage 1 — Patient registration and visits
+
+**Goal:** a working REST API where a clinic can register a patient and
+record a visit (encounter), backed by Postgres, modeled on FHIR R4 `Patient`
+and `Encounter`.
+
+**Done when:** you can create a patient, create a visit for that patient,
+fetch a patient with their visit history, and the FHIR resources validate
+against HAPI's schema.
+
+### Data model
+
+**Clinic**
+- `id`, `name` — created now even though Stage 1 barely uses it, so Stage 2
+  doesn't need a migration just to add a second clinic.
+
+**Patient** (maps to FHIR `Patient`)
+- `id` (UUID, internal PK)
+- `fhirId` (nullable — set once the matching HAPI resource is created)
+- `givenName`, `familyName`
+- `birthDate`
+- `gender` (FHIR `AdministrativeGender`: male/female/other/unknown)
+- `nationalId` (nullable — seed for Stage 2's matching problem)
+- `phone` (nullable — the "shared household phone" problem lives here too)
+- `createdAt`, `clinicId`
+
+**Encounter** (maps to FHIR `Encounter`)
+- `id`, `fhirId`
+- `patientId` (FK), `clinicId`
+- `status` (planned/in-progress/finished — FHIR `EncounterStatus`)
+- `class` (ambulatory/emergency/etc — FHIR `EncounterClass`)
+- `startedAt`, `endedAt`
+- `reasonText` (free text for now — becomes ICD-10 coded in Stage 3)
+
+### Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/patients` | Register a patient |
+| GET | `/patients/{id}` | Fetch patient + encounter history |
+| GET | `/patients?clinicId=` | List patients registered at a clinic |
+| POST | `/patients/{id}/encounters` | Record a visit |
+| GET | `/encounters/{id}` | Fetch one visit |
+
+A mapper layer converts between the app's own DTOs/entities and HAPI FHIR
+`Patient`/`Encounter` objects, keeping the domain model separate from the
+FHIR wire format — needed anyway once Stage 3 adds coded fields.
+
+### Module layout
+
+```
+src/main/java/.../
+  patient/      PatientController, PatientService, PatientRepository, Patient entity
+  encounter/    EncounterController, EncounterService, EncounterRepository
+  clinic/       Clinic entity, minimal repository
+  fhir/         mappers: Patient <-> HAPI Patient, Encounter <-> HAPI Encounter
+  config/       Spring Boot config, Docker-Compose-driven datasource
+```
+
+### Decisions locked in
+
+- Migration tool: **Flyway**.
+- HAPI runs as a separate server in Docker Compose, called over HTTP — not
+  embedded — since talking to a real FHIR server is the point of using FHIR.
+- No auth in Stage 1. `/patients` is wide open until Stage 4 adds roles and
+  consent — this is a known placeholder, not an oversight.
+
+---
+
+## Stage 2 — Patient matching across clinics
+
+**Goal:** when Clinic B registers what might be an existing patient from
+Clinic A, the system finds the likely match (or candidates) instead of
+creating a duplicate — and says so when it's not sure, rather than guessing.
+
+**Done when:** two records for "the same person" with realistic noise
+(misspelled name, missing national ID, different phone) score as a likely
+match; two different people who share a phone number do **not** auto-merge.
+
+### Why this is hard
+
+No single field is reliable alone: `nationalId` is often missing, `phone` is
+frequently shared across a household, names vary in spelling, and
+`birthDate` is sometimes only a birth year. Matching has to be
+**probabilistic, multi-field, and threshold-based** — never "if field X
+matches, it's the same person."
+
+### Approach: deterministic pass + weighted scoring
+
+1. **Blocking** — narrow candidates cheaply before scoring (e.g. same
+   `familyName` soundex + same birth year). Without blocking, matching is
+   O(n²) and won't scale even to a few thousand patients.
+2. **Deterministic match (fast path)** — if `nationalId` is present on both
+   and equal, it's a match, skip scoring.
+3. **Probabilistic match** — weighted similarity across fields:
+
+   | Field | Comparison | Notes |
+   |---|---|---|
+   | `familyName` | Jaro-Winkler / Levenshtein | handles spelling variation |
+   | `givenName` | same | nicknames are a known, accepted limitation |
+   | `birthDate` | exact / within N days | partial credit for year-only match |
+   | `gender` | exact | low weight, mostly a tie-breaker |
+   | `phone` | exact | low weight alone — only meaningful combined with other fields |
+
+   This is Fellegi-Sunter in spirit (weight by how discriminating a field
+   is) without the full statistical framework.
+
+4. **Three-way outcome from thresholds** — not binary:
+   - score ≥ high threshold → **auto-match**
+   - score between thresholds → **possible match**, goes to a human review
+     queue
+   - score < low threshold → **new patient**
+
+   The "possible match" queue is the most important design decision in this
+   stage — it makes the system honest about uncertainty.
+
+### Data model additions
+
+**MatchCandidate**
+- `id`, `patientAId`, `patientBId`
+- `score`, `scoreBreakdown` (per-field scores, kept for debugging/tuning)
+- `status` (pending / confirmed_match / rejected)
+- `reviewedBy`, `reviewedAt`
+
+Confirmed matches trigger a **merge**: pick a survivor record, reassign the
+loser's `Encounter`s to it, mark the loser `status=merged` with a pointer to
+the survivor. Never hard-delete — audit trail matters, and this foreshadows
+Stage 4.
+
+### Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/patients` (extended) | Runs matching before insert; response includes `matchStatus` |
+| GET | `/match-candidates?status=pending` | Review queue |
+| POST | `/match-candidates/{id}/confirm` | Merge the two patients |
+| POST | `/match-candidates/{id}/reject` | Dismiss, keep as separate patients |
+
+### Decisions locked in
+
+- Similarity library: **Apache Commons Text** (`org.apache.commons:commons-text`)
+  for Jaro-Winkler and Levenshtein — no hand-rolled string distance.
+- Threshold values are **not** fixed up front — tune them against a table of
+  ~10-15 realistic noisy-pair test cases once the scorer exists.
+- Merge-survivor rule still open: decide before building merge, since it
+  affects the schema (`mergedIntoId` column either way).
+
+---
+
+## Stage 3 — Diagnoses and lab orders/results
+
+**Goal:** a visit can record a diagnosis (coded to ICD-10) and order a lab
+test, which comes back with a result (coded to LOINC) — the point where the
+system stops using free text and becomes genuinely interoperable.
+
+**Done when:** an `Encounter` has coded `Condition`s and `ServiceRequest`/
+`Observation` pairs, and you can query "how many patients had diagnosis X
+this month" by ICD code, not by string-matching `reasonText`.
+
+### Why this is hard
+
+ICD-10 has ~70,000 codes, LOINC has 100,000+ terms. The real work is giving
+clinicians a searchable picker (not a 70,000-item dropdown), storing the
+code + display text + system URI (FHIR's `Coding` triple) rather than a bare
+string, and handling that a lab **order** and a lab **result** are separate
+events in time — the result may arrive hours or days later, or never.
+
+### Data model additions
+
+**Condition** (FHIR `Condition`)
+- `id`, `fhirId`, `encounterId`, `patientId`
+- `icdCode` (e.g. `A09`), `icdDisplay`, `recordedAt`
+
+**ServiceRequest** — the lab *order* (FHIR `ServiceRequest`)
+- `id`, `fhirId`, `encounterId`, `patientId`
+- `loincCode`, `loincDisplay`, `status` (draft/active/completed), `orderedAt`
+
+**Observation** — the lab *result* (FHIR `Observation`)
+- `id`, `fhirId`, `serviceRequestId` (FK, links result to its order)
+- `valueQuantity` + `unit`, or `valueString` for qualitative results
+- `status` (preliminary/final/corrected — results get amended)
+- `resultedAt`
+
+Separating order (`ServiceRequest`) from result (`Observation`) as two
+tables with a FK — rather than one "lab test" row — mirrors reality and
+matches FHIR's workflow pattern.
+
+### Where codes come from
+
+Seed a small curated subset (~50 common ICD-10 codes, ~20-30 common LOINC
+lab tests relevant to a clinic) via a Flyway migration from CSV, rather than
+loading the full code systems — realistic scope for a personal project,
+still teaches the coding-system concept.
+
+### Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/codes/icd?q=` | Search seeded ICD codes |
+| GET | `/codes/loinc?q=` | Search seeded LOINC codes |
+| POST | `/encounters/{id}/conditions` | Record a diagnosis |
+| POST | `/encounters/{id}/service-requests` | Order a lab test |
+| POST | `/service-requests/{id}/observations` | Record a result against an order |
+| GET | `/patients/{id}/conditions` | Diagnosis history |
+
+### Open decision
+
+- Exact seed-data scope (which ~50 ICD-10 / ~20 LOINC entries) — to be
+  finalized when this stage starts.
+
+---
+
+## Stage 4 — Shared patient history (not yet detailed)
+
+Consent, access roles, and audit logs. To be planned when Stage 3 is done.
+
+## Stage 5 — Monthly reports to DHIS2 (not yet detailed)
+
+How patient data becomes national statistics. To be planned later.
+
+## Stage 6 — Offline clinics that sync later (not yet detailed)
+
+Conflict handling and unreliable internet. To be planned later.
+
+---
+
+## Sharing the work
+
+Publish a short blog post after each stage. Explaining the work deepens
+understanding and shows progress on the portfolio site.
