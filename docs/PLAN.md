@@ -54,6 +54,24 @@ learning value is.
 - **Architecture:** one application split into clean modules, not microservices
 - **Data:** made-up patient data only
 
+## Testing
+
+- Unit tests (`PatientSimilarityScorerTest`, `PatientMatcherTest`,
+  `MatchCandidateServiceTest`) cover Stage 2's matching logic directly,
+  with repositories mocked - no database needed, run in milliseconds.
+- `PatientWorkflowIntegrationTest` runs the full stack - real MySQL via
+  Testcontainers, real Flyway migrations, real Hibernate schema
+  validation, real controllers - with only the FHIR client mocked out, so
+  it never depends on a running HAPI server. It walks one connected
+  workflow: register → visit → diagnosis → lab order → result → a noisy
+  near-duplicate registration → review queue → confirmed merge → error
+  cases. This is the kind of test that would have caught the column-name,
+  column-type, and missing-`@Transactional` bugs found by hand during
+  Stage 1-3 development, instead of needing a live `docker compose up` and
+  curl to discover them.
+- Run everything with `mvn test` (needs Docker running, for the
+  integration test's MySQL container).
+
 ## Git workflow for this project
 
 - One-line commit messages, written in plain language, no AI attribution.
