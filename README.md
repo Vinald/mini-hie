@@ -34,3 +34,49 @@ cd frontend
 npm install
 npm run dev
 ```
+
+Serves at `localhost:5173`. Copy `frontend/.env.example` to `.env.local` if
+the backend isn't at the default `http://localhost:8080`.
+
+## Demo accounts
+
+Seeded by `backend/src/main/resources/db/migration/V12__create_user_table.sql`.
+Password for all of them is `password123`.
+
+| Username | Role | Clinic |
+|---|---|---|
+| `clinician.kampala` | CLINICIAN | Kampala Central Clinic |
+| `clinician.entebbe` | CLINICIAN | Entebbe Road Clinic |
+| `records.officer` | RECORDS_OFFICER | - |
+| `admin` | ADMIN | - |
+
+## What's built (stages 1-7, see docs/PLAN.md for the full reasoning)
+
+| Stage | What it does | Who uses it |
+|---|---|---|
+| 1 | Register patients, record visits | Clinician |
+| 2 | Detect and merge duplicate patients across clinics | Clinician (registers), Records officer (reviews) |
+| 3 | Record diagnoses (ICD-10) and lab orders/results (LOINC) | Clinician |
+| 4 | Login, roles, consent-gated cross-clinic history, audit log | Everyone |
+| 5 | Monthly aggregate reports, optionally submitted to DHIS2 | Records officer |
+| 6 | Offline batch sync with conflict detection/resolution | Clinician (submits), Records officer (resolves) |
+| 7 | This React frontend | Everyone |
+
+## Running the backend's tests
+
+```
+cd backend
+mvn test
+```
+
+Runs the unit test suite (mocked repositories, no database needed) plus a
+full-stack integration test against a real MySQL via Testcontainers - the
+latter needs Docker running. See `docs/PLAN.md`'s Testing section for what
+each covers.
+
+## Environment variables
+
+`.env.example` at the repo root documents the backend's Docker Compose
+overrides (DB credentials, host ports). Copy it to `.env` if you need
+non-default values - every variable already has a sensible default baked
+into `docker-compose.yml`, so `.env` itself is optional.
