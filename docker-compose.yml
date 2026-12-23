@@ -4,10 +4,10 @@ services:
   mysql:
     image: mysql:8.4
     environment:
-      MYSQL_DATABASE: minihie
-      MYSQL_USER: minihie
-      MYSQL_PASSWORD: minihie
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ${DB_NAME:-minihie}
+      MYSQL_USER: ${DB_USER:-minihie}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-minihie}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
     ports:
       - "3306:3306"
     volumes:
@@ -15,7 +15,7 @@ services:
     # The app waits on this healthcheck before starting, so it doesn't try
     # to connect before MySQL has finished its first-boot initialization.
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-root}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -43,9 +43,9 @@ services:
       # Overrides application.yml's localhost defaults to use the other
       # containers' service names, since "localhost" inside this container
       # would mean the app container itself, not its sibling containers.
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/minihie
-      SPRING_DATASOURCE_USERNAME: minihie
-      SPRING_DATASOURCE_PASSWORD: minihie
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${DB_NAME:-minihie}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-minihie}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-minihie}
       HAPI_FHIR_BASE_URL: http://hapi-fhir:8080/fhir
     depends_on:
       mysql:
