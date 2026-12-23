@@ -47,6 +47,12 @@ public class Patient {
     private UUID clinicId;
     private Instant createdAt;
 
+    // Null unless this patient lost a Stage 2 duplicate-merge decision, in
+    // which case it points at the surviving patient. Never hard-deleted -
+    // see V5__create_match_candidate_table.sql for why.
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private UUID mergedIntoId;
+
     protected Patient() {
         // required by JPA
     }
@@ -106,5 +112,13 @@ public class Patient {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public UUID getMergedIntoId() {
+        return mergedIntoId;
+    }
+
+    public void setMergedIntoId(UUID mergedIntoId) {
+        this.mergedIntoId = mergedIntoId;
     }
 }
