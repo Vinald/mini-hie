@@ -12,11 +12,16 @@ left to build.
 ## Stack
 
 - Java 21, Spring Boot 3, Maven
-- PostgreSQL, Flyway migrations
+- MySQL, Flyway migrations
 - FHIR R4 via HAPI FHIR
-- Docker Compose for local Postgres + HAPI
+- Everything containerized: app, MySQL, and HAPI FHIR all run via
+  `docker-compose.yml`, the app built from the project's own `Dockerfile`
 
 ## Running locally
 
-Not yet runnable — Stage 1 is in progress. See `docs/PLAN.md` for the build
-order.
+```
+docker compose up --build
+```
+
+Starts MySQL, the HAPI FHIR server, and the app itself (built from source
+via the Dockerfile). The app listens on `localhost:8080`.

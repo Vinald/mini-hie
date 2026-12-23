@@ -44,7 +44,8 @@ and a strong interview topic.
 
 - **Language and framework:** Java 21, Spring Boot 3
 - **Build tool:** Maven
-- **Database:** PostgreSQL
+- **Database:** MySQL
+- **Containerization:** the whole app (not just its dependencies) runs as a Docker container, built from the project's own Dockerfile and wired into `docker-compose.yml` alongside MySQL and HAPI FHIR
 - **Health data standard:** FHIR R4, using HAPI FHIR
 - **Deployment:** Docker
 - **Architecture:** one application split into clean modules, not microservices
@@ -64,7 +65,7 @@ and a strong interview topic.
 ## Stage 1 — Patient registration and visits
 
 **Goal:** a working REST API where a clinic can register a patient and
-record a visit (encounter), backed by Postgres, modeled on FHIR R4 `Patient`
+record a visit (encounter), backed by MySQL, modeled on FHIR R4 `Patient`
 and `Encounter`.
 
 **Done when:** you can create a patient, create a visit for that patient,
