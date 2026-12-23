@@ -13,6 +13,10 @@ import ug.minihie.matching.MatchCandidate;
 import ug.minihie.matching.MatchCandidateRepository;
 import ug.minihie.matching.MatchOutcome;
 import ug.minihie.matching.PatientMatcher;
+import ug.minihie.security.AuthenticatedUser;
+import ug.minihie.security.CurrentUserProvider;
+import ug.minihie.security.PatientAccessGuard;
+import ug.minihie.security.Role;
 
 import java.time.Instant;
 import java.util.List;
@@ -30,11 +34,14 @@ public class PatientService {
     private final IGenericClient fhirClient;
     private final PatientMatcher patientMatcher;
     private final MatchCandidateRepository matchCandidateRepository;
+    private final CurrentUserProvider currentUserProvider;
+    private final PatientAccessGuard patientAccessGuard;
 
     public PatientService(PatientRepository patientRepository, ClinicRepository clinicRepository,
                            EncounterRepository encounterRepository, PatientFhirMapper patientFhirMapper,
                            IGenericClient fhirClient, PatientMatcher patientMatcher,
-                           MatchCandidateRepository matchCandidateRepository) {
+                           MatchCandidateRepository matchCandidateRepository, CurrentUserProvider currentUserProvider,
+                           PatientAccessGuard patientAccessGuard) {
         this.patientRepository = patientRepository;
         this.clinicRepository = clinicRepository;
         this.encounterRepository = encounterRepository;
@@ -42,6 +49,8 @@ public class PatientService {
         this.fhirClient = fhirClient;
         this.patientMatcher = patientMatcher;
         this.matchCandidateRepository = matchCandidateRepository;
+        this.currentUserProvider = currentUserProvider;
+        this.patientAccessGuard = patientAccessGuard;
     }
 
     public PatientRegistrationResponse register(PatientRegistrationRequest request) {
@@ -49,11 +58,23 @@ public class PatientService {
             throw new NotFoundException("clinic not found: " + request.clinicId());
         }
 
+        // A clinician can only register patients at their own clinic -
+        // see CurrentUserProvider.requireClinic.
+        currentUserProvider.requireClinic(request.clinicId());
+
         MatchOutcome outcome = patientMatcher.evaluate(request);
 
         if (outcome.type() == MatchOutcome.Type.AUTO_MATCH) {
             Patient existing = patientRepository.findById(outcome.autoMatchedPatientId())
                     .orElseThrow(() -> new NotFoundException("patient not found: " + outcome.autoMatchedPatientId()));
+
+            // Without this, a clinician could learn another clinic's full
+            // patient record (name, DOB, national id, phone) just by
+            // attempting to register a matching patient - auto-match
+            // returning data is still "viewing" that patient's record and
+            // needs the same consent check as PatientService.getById.
+            patientAccessGuard.assertCanView(existing.getId(), existing.getClinicId(), "VIEW_PATIENT_VIA_AUTO_MATCH");
+
             return new PatientRegistrationResponse(PatientResponse.from(existing), "AUTO_MATCHED", List.of());
         }
 
@@ -101,6 +122,10 @@ public class PatientService {
         Patient patient = patientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("patient not found: " + id));
 
+        // Stage 4's consent enforcement point - throws if this caller
+        // isn't allowed to see this patient at all. See PatientAccessGuard.
+        patientAccessGuard.assertCanView(id, patient.getClinicId(), "VIEW_PATIENT");
+
         List<EncounterResponse> encounters = encounterRepository.findByPatientIdOrderByStartedAtAsc(id)
                 .stream()
                 .map(EncounterResponse::from)
@@ -110,6 +135,12 @@ public class PatientService {
     }
 
     public List<PatientResponse> listByClinic(UUID clinicId) {
+        AuthenticatedUser user = currentUserProvider.current();
+        if (user.role() == Role.CLINICIAN && !clinicId.equals(user.clinicId())) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "clinicians may only list patients at their own clinic");
+        }
+
         return patientRepository.findByClinicId(clinicId)
                 .stream()
                 .map(PatientResponse::from)
