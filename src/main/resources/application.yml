@@ -38,3 +38,16 @@ app:
     # variable or a secrets manager, not commit it to source control.
     secret: mini-hie-dev-only-jwt-secret-change-before-any-real-deployment
     expiration-ms: 3600000
+
+# All blank by default - see docs/PLAN.md Stage 5's "bring your own DHIS2
+# instance" decision. POST /reports/{id}/submit fails with a clear,
+# recorded error (not a stack trace) until these are filled in against a
+# real DHIS2 instance's own base URL, credentials, and data element UIDs.
+dhis2:
+  base-url: ""
+  username: ""
+  password: ""
+  data-elements:
+    outpatient-attendances: ""
+    malaria-cases-confirmed: ""
+    lab-tests-completed: ""
