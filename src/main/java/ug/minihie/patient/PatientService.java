@@ -9,6 +9,10 @@ import ug.minihie.common.NotFoundException;
 import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.encounter.EncounterResponse;
 import ug.minihie.fhir.PatientFhirMapper;
+import ug.minihie.matching.MatchCandidate;
+import ug.minihie.matching.MatchCandidateRepository;
+import ug.minihie.matching.MatchOutcome;
+import ug.minihie.matching.PatientMatcher;
 
 import java.time.Instant;
 import java.util.List;
@@ -24,20 +28,33 @@ public class PatientService {
     private final EncounterRepository encounterRepository;
     private final PatientFhirMapper patientFhirMapper;
     private final IGenericClient fhirClient;
+    private final PatientMatcher patientMatcher;
+    private final MatchCandidateRepository matchCandidateRepository;
 
     public PatientService(PatientRepository patientRepository, ClinicRepository clinicRepository,
                            EncounterRepository encounterRepository, PatientFhirMapper patientFhirMapper,
-                           IGenericClient fhirClient) {
+                           IGenericClient fhirClient, PatientMatcher patientMatcher,
+                           MatchCandidateRepository matchCandidateRepository) {
         this.patientRepository = patientRepository;
         this.clinicRepository = clinicRepository;
         this.encounterRepository = encounterRepository;
         this.patientFhirMapper = patientFhirMapper;
         this.fhirClient = fhirClient;
+        this.patientMatcher = patientMatcher;
+        this.matchCandidateRepository = matchCandidateRepository;
     }
 
-    public PatientResponse register(PatientRegistrationRequest request) {
+    public PatientRegistrationResponse register(PatientRegistrationRequest request) {
         if (!clinicRepository.existsById(request.clinicId())) {
             throw new NotFoundException("clinic not found: " + request.clinicId());
+        }
+
+        MatchOutcome outcome = patientMatcher.evaluate(request);
+
+        if (outcome.type() == MatchOutcome.Type.AUTO_MATCH) {
+            Patient existing = patientRepository.findById(outcome.autoMatchedPatientId())
+                    .orElseThrow(() -> new NotFoundException("patient not found: " + outcome.autoMatchedPatientId()));
+            return new PatientRegistrationResponse(PatientResponse.from(existing), "AUTO_MATCHED", List.of());
         }
 
         Patient patient = new Patient(
@@ -54,7 +71,30 @@ public class PatientService {
         patient = patientRepository.save(patient);
         mirrorToFhir(patient);
 
-        return PatientResponse.from(patient);
+        if (outcome.type() == MatchOutcome.Type.POSSIBLE_MATCH) {
+            List<PatientRegistrationResponse.PossibleMatch> possibleMatches = recordPossibleMatches(patient.getId(), outcome);
+            return new PatientRegistrationResponse(PatientResponse.from(patient), "POSSIBLE_MATCH", possibleMatches);
+        }
+
+        return new PatientRegistrationResponse(PatientResponse.from(patient), "CREATED", List.of());
+    }
+
+    // Queues each candidate PatientMatcher wasn't confident about for human
+    // review, rather than silently picking one - see docs/PLAN.md Stage 2
+    // on why the "possible match" outcome exists at all.
+    private List<PatientRegistrationResponse.PossibleMatch> recordPossibleMatches(UUID newPatientId, MatchOutcome outcome) {
+        Instant now = Instant.now();
+        List<PatientRegistrationResponse.PossibleMatch> response = new java.util.ArrayList<>();
+
+        for (MatchOutcome.Candidate candidate : outcome.possibleMatches()) {
+            MatchCandidate matchCandidate = new MatchCandidate(
+                    UUID.randomUUID(), newPatientId, candidate.patientId(), candidate.score(),
+                    candidate.breakdown(), now);
+            matchCandidateRepository.save(matchCandidate);
+            response.add(new PatientRegistrationResponse.PossibleMatch(candidate.patientId(), candidate.score()));
+        }
+
+        return response;
     }
 
     public PatientDetailResponse getById(UUID id) {
