@@ -38,4 +38,14 @@ public class PatientController {
     public List<PatientResponse> listByClinic(@RequestParam UUID clinicId) {
         return patientService.listByClinic(clinicId);
     }
+
+    // Stage 6's one editable field set - see docs/PLAN.md. Only the
+    // patient's own clinic may edit it (enforced in
+    // PatientService.updateContact), and a stale expectedVersion is
+    // rejected rather than silently overwritten.
+    @PreAuthorize("hasRole('CLINICIAN')")
+    @PatchMapping("/{id}")
+    public PatientResponse updateContact(@PathVariable UUID id, @RequestBody PatientContactUpdateRequest request) {
+        return patientService.updateContact(id, request);
+    }
 }
