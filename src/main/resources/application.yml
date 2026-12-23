@@ -30,3 +30,11 @@ spring:
 hapi:
   fhir:
     base-url: http://localhost:8081/fhir
+
+app:
+  jwt:
+    # A dev-only placeholder, long enough for HS256 (32+ bytes) - never a
+    # real secret. A real deployment would pull this from an environment
+    # variable or a secrets manager, not commit it to source control.
+    secret: mini-hie-dev-only-jwt-secret-change-before-any-real-deployment
+    expiration-ms: 3600000
