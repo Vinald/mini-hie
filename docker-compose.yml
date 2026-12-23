@@ -1,0 +1,28 @@
+services:
+  # The app's own database, owned by Flyway migrations in
+  # src/main/resources/db/migration.
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: minihie
+      POSTGRES_USER: minihie
+      POSTGRES_PASSWORD: minihie
+    ports:
+      - "5432:5432"
+    volumes:
+      - minihie-postgres-data:/var/lib/postgresql/data
+
+  # A real FHIR R4 server. We call this over HTTP to mirror our own
+  # Patient/Encounter records as FHIR resources, rather than embedding a
+  # FHIR library and skipping the server entirely - talking to a real
+  # FHIR server is the point of using FHIR at all (see docs/PLAN.md).
+  hapi-fhir:
+    image: hapiproject/hapi:v7.4.0
+    environment:
+      hapi.fhir.default_encoding: json
+      hapi.fhir.fhir_version: R4
+    ports:
+      - "8081:8080"
+
+volumes:
+  minihie-postgres-data:
