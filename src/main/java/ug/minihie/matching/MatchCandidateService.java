@@ -1,6 +1,7 @@
 package ug.minihie.matching;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import ug.minihie.common.NotFoundException;
 import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.patient.Patient;
@@ -36,6 +37,11 @@ public class MatchCandidateService {
     // older registration is more likely to already have real history
     // attached to it (see docs/PLAN.md Stage 2's open decision on merge
     // direction, now locked in).
+    // Needs an active transaction because reassignPatient() below is a bulk
+    // @Modifying query - those run directly against the database and
+    // throw TransactionRequiredException without one, unlike a plain
+    // repository.save() call which opens its own transaction implicitly.
+    @Transactional
     public MatchCandidateResponse confirm(UUID candidateId, ReviewDecisionRequest request) {
         MatchCandidate candidate = requirePending(candidateId);
 
