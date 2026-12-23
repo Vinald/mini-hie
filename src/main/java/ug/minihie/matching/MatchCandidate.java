@@ -1,5 +1,6 @@
 package ug.minihie.matching;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -23,9 +24,15 @@ public class MatchCandidate {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID id;
 
+    // Explicit column names: Hibernate's camelCase-to-snake_case naming
+    // strategy mishandles the consecutive capitals in "patientAId"/
+    // "patientBId" (it looked for "patientaid" with no underscore at all),
+    // so these can't be left to implicit naming like the other UUID columns.
+    @Column(name = "patient_a_id")
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID patientAId;
 
+    @Column(name = "patient_b_id")
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID patientBId;
 
