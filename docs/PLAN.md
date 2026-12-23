@@ -295,17 +295,148 @@ still teaches the coding-system concept.
 
 ---
 
-## Stage 4 — Shared patient history (not yet detailed)
+## Stage 4 — Shared patient history
 
-Consent, access roles, and audit logs. To be planned when Stage 3 is done.
+**Goal:** real login (not a trusted header), role-based access, and a
+patient's consent actually gating who can see their cross-clinic history -
+fully enforced, not just recorded for audit.
 
-## Stage 5 — Monthly reports to DHIS2 (not yet detailed)
+**Roles:**
+- `CLINICIAN` - tied to exactly one clinic. Does the clinical work
+  (register patients, record visits/diagnoses/labs). Can only act "as"
+  their own clinic, and can only view a patient they didn't register if
+  that patient has granted consent to the clinician's clinic.
+- `RECORDS_OFFICER` - reviews Stage 2's match queue, manages consent, sees
+  the audit log. Bypasses consent entirely - that oversight role requires
+  cross-clinic visibility by definition.
+- `ADMIN` - account management only, no clinic of its own.
 
-How patient data becomes national statistics. To be planned later.
+**Auth:** `POST /auth/login` issues a JWT (HS256, `io.jsonwebtoken`/jjwt)
+carrying the username, role, and clinic id as claims, so every later
+request is authorized without a database round trip. Stateless - no
+sessions, no CSRF, `@PreAuthorize` on controller methods for role checks.
+Accounts are seeded demo data (see `V12__create_user_table.sql`); there's
+no self-registration endpoint, matching how a real deployment would have
+admin-provisioned accounts, not open signup.
 
-## Stage 6 — Offline clinics that sync later (not yet detailed)
+**Consent:** patient-level, not encounter-level - once a patient consents
+to let a clinic see their shared history (`POST /patients/{id}/consents`),
+that clinic sees all of it, not just specific visits. Enforced by
+`PatientAccessGuard`, used everywhere a read can expose cross-clinic data
+(`GET /patients/{id}`, `GET /patients/{id}/conditions`, and the
+auto-match path in registration, which would otherwise leak another
+clinic's full patient record just by attempting to register a match).
+Revocable, never deleted (`revoked_at`), for the same audit-trail reasons
+as `patient.merged_into_id`.
 
-Conflict handling and unreliable internet. To be planned later.
+**Audit log:** one row per security-relevant action (`VIEW_PATIENT`,
+`GRANT_CONSENT`, `ACCESS_DENIED`, ...), with username/role copied in
+rather than foreign-keyed, so a log entry stays readable even if the
+account is later changed. `GET /audit-logs` - records office/admin only.
+
+**Known scope cut:** `GET /encounters/{id}` and `GET /service-requests/{id}`
+are not consent-guarded like the patient-level reads are - fetching one
+known resource by its own id is a much smaller exposure than reading a
+patient's full history, and guarding every single endpoint would have
+pushed this stage well past a reasonable session's scope. Worth revisiting
+if this project continues past its current form.
+
+## Stage 5 — Monthly reports to DHIS2
+
+**Goal:** turn this project's own recorded encounters/diagnoses/labs into
+the kind of monthly aggregate counts a real facility submits to DHIS2 -
+the platform most African health ministries actually use for this (see
+"the idea" at the top of this plan).
+
+**Why aggregation, not patient-level export:** DHIS2's core API
+(`/api/dataValueSets`) is built around aggregate counts per org unit per
+period per data element, not individual patient records - that's the
+actual shape national reporting takes, and it's also why this stage
+doesn't need to touch consent at all (an aggregate count isn't anyone's
+personal data).
+
+**Indicators this project reports (deliberately small, three is enough to
+teach the pattern):**
+- Outpatient attendances - count of `Encounter` rows for a clinic in a
+  given month
+- Malaria cases confirmed - count of `Condition` rows with `icdCode` in
+  (`B50`, `B51`, `B54`) for a clinic in a given month
+- Lab tests completed - count of `ServiceRequest` rows with
+  `status = COMPLETED` for a clinic in a given month
+
+**Flow:**
+1. `POST /clinics/{clinicId}/reports?period=2026-12` - computes the three
+   counts and stores them as a `MonthlyReport` + its `MonthlyReportValue`
+   line items. This step needs nothing external - it only reads this
+   project's own data - and is fully testable without a DHIS2 instance.
+2. `GET /clinics/{clinicId}/reports?period=...` - review the generated
+   numbers before sending anything anywhere.
+3. `POST /reports/{reportId}/submit` - builds a DHIS2 `dataValueSet`
+   payload and POSTs it to a configured DHIS2 instance.
+
+**Decision: bring your own DHIS2 instance, not a guessed URL.** A real
+DHIS2 deployment is too heavy to add to `docker-compose.yml` for this
+project (its own Postgres+PostGIS, a large WAR, meaningful memory), and a
+public demo server's URL changes over time - hardcoding one here risks
+pointing at something that no longer exists by the time this is read.
+`dhis2.base-url`, `dhis2.username`, `dhis2.password`, and the three
+`dhis2.data-elements.*` UIDs are **all blank by default** in
+`application.yml`; `POST /reports/{id}/submit` fails fast with a clear
+config error until they're filled in against a real DHIS2 instance's own
+metadata (data element UIDs are generated per-instance - there's no way
+to guess them correctly). This mirrors how HAPI FHIR needed a real server
+too, except DHIS2 isn't self-hostable here, so step 3 is the one piece of
+this stage that needs something outside this project to actually exercise
+end-to-end.
+
+**Role:** reporting is an administrative function, not per-clinician work
+- both endpoints are `RECORDS_OFFICER`/`ADMIN` only, same as Stage 2's
+  match-review queue.
+
+## Stage 6 — Offline clinics that sync later
+
+**Goal:** a clinic with no live connection queues its work locally and
+submits it as one batch once connectivity returns - and when two offline
+edits to the *same* patient genuinely conflict, the system catches that
+instead of silently letting one overwrite the other.
+
+**Why this needs a real update path first:** every write Stages 1-3 built
+is a pure create (register a patient, add an encounter, order a lab) -
+there was nothing to *conflict* on, since nothing could be edited twice.
+Stage 6 adds exactly one editable field set - a patient's contact info
+(`phone`, `nationalId`) - via `PATCH /patients/{id}`, with a JPA `@Version`
+column for optimistic concurrency. That one write path is enough to
+demonstrate the real problem: two offline devices each editing the same
+patient's phone number before either synced.
+
+**Batch submission (`POST /sync/batches`):** a clinic sends a list of
+queued operations, each carrying a client-generated `idempotencyKey` and
+the client's own timestamp for when the edit actually happened (not when
+it's finally synced - the two can be hours or days apart). Two operation
+kinds:
+- `CREATE_ENCOUNTER` - a pure create, delegates straight to
+  `EncounterService`. No conflict is possible; the only concern here is
+  *unreliable internet* - retrying the same batch after a dropped
+  connection must not create the encounter twice, which the idempotency
+  ledger (`SyncOperationLedger`) guarantees.
+- `UPSERT_PATIENT_CONTACT` - carries the `expectedVersion` the offline
+  device last saw. If the patient's version has moved on since, that's a
+  real conflict (someone else changed this patient while this device was
+  offline) - the update is **not** applied blindly. Instead it's queued as
+  a `SyncConflict` row for a human to resolve, the same "don't guess, ask
+  a person" philosophy as Stage 2's possible-match queue.
+
+**Conflict resolution:** `GET /sync/conflicts?status=pending` and
+`POST /sync/conflicts/{id}/resolve` (`acceptClient: true/false`) - records
+office/admin only, same role as reviewing Stage 2's matches. Accepting
+applies the queued offline edit over whatever is current; rejecting
+discards it and keeps the server's version.
+
+**What this stage deliberately does not do:** handle conflicting *new
+patient* registrations from two offline devices - that's already Stage
+2's job (two registrations are two rows that get matched, not a version
+conflict on one row). Stage 6 is specifically about edits to a record
+that already exists on both sides.
 
 ## Stage 7 — Standalone React frontend (optional, later)
 
