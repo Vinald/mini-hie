@@ -9,7 +9,11 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD:-minihie}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
     ports:
-      - "3306:3306"
+      # Host port 3307, not 3306 - this machine already has another
+      # project's MySQL bound to 3306. Only affects connecting a DB
+      # client from the host directly; the app itself talks to this
+      # service over the internal "mysql:3306" network address either way.
+      - "3307:3306"
     volumes:
       - minihie-mysql-data:/var/lib/mysql
     # The app waits on this healthcheck before starting, so it doesn't try
