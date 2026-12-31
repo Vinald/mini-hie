@@ -16,7 +16,10 @@ import ug.minihie.security.CurrentUserProvider;
 import ug.minihie.security.PatientAccessGuard;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ServiceRequestService {
@@ -24,6 +27,7 @@ public class ServiceRequestService {
     private static final Logger log = LoggerFactory.getLogger(ServiceRequestService.class);
 
     private final ServiceRequestRepository serviceRequestRepository;
+    private final ObservationRepository observationRepository;
     private final EncounterRepository encounterRepository;
     private final PatientRepository patientRepository;
     private final LoincCodeRepository loincCodeRepository;
@@ -32,11 +36,13 @@ public class ServiceRequestService {
     private final CurrentUserProvider currentUserProvider;
     private final PatientAccessGuard patientAccessGuard;
 
-    public ServiceRequestService(ServiceRequestRepository serviceRequestRepository, EncounterRepository encounterRepository,
+    public ServiceRequestService(ServiceRequestRepository serviceRequestRepository, ObservationRepository observationRepository,
+                                  EncounterRepository encounterRepository,
                                   PatientRepository patientRepository, LoincCodeRepository loincCodeRepository,
                                   ServiceRequestFhirMapper serviceRequestFhirMapper, IGenericClient fhirClient,
                                   CurrentUserProvider currentUserProvider, PatientAccessGuard patientAccessGuard) {
         this.serviceRequestRepository = serviceRequestRepository;
+        this.observationRepository = observationRepository;
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
         this.loincCodeRepository = loincCodeRepository;
@@ -76,6 +82,26 @@ public class ServiceRequestService {
         // consent rule as PatientService.getById.
         patientAccessGuard.assertCanView(patient.getId(), patient.getClinicId(), "VIEW_SERVICE_REQUEST");
         return ServiceRequestResponse.from(serviceRequest);
+    }
+
+    // A patient's lab history: every order with its results attached.
+    // Same consent rule as diagnoses (ConditionService.listByPatient).
+    public List<LabHistoryEntry> listByPatient(UUID patientId) {
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new NotFoundException("patient not found: " + patientId));
+        patientAccessGuard.assertCanView(patientId, patient.getClinicId(), "VIEW_LAB_HISTORY");
+
+        List<ServiceRequest> orders = serviceRequestRepository.findByPatientIdOrderByOrderedAtAsc(patientId);
+        Map<UUID, List<ObservationResponse>> resultsByOrder = observationRepository
+                .findByServiceRequestIdInOrderByResultedAtAsc(orders.stream().map(ServiceRequest::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(Observation::getServiceRequestId,
+                        Collectors.mapping(ObservationResponse::from, Collectors.toList())));
+
+        return orders.stream()
+                .map(order -> new LabHistoryEntry(ServiceRequestResponse.from(order),
+                        resultsByOrder.getOrDefault(order.getId(), List.of())))
+                .toList();
     }
 
     ServiceRequest requireById(UUID id) {
