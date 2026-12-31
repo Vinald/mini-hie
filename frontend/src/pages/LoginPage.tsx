@@ -27,7 +27,7 @@ export function LoginPage() {
   }
 
   return (
-    <Theme theme="g10">
+    <Theme theme="g10" className="mini-hie-theme">
       <div style={{ display: "flex", justifyContent: "center", paddingTop: "10vh" }}>
         <Tile style={{ width: "24rem" }}>
           <h2 style={{ marginBottom: "0.5rem" }}>mini-hie</h2>
