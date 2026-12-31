@@ -105,10 +105,22 @@ export interface PatientRegistrationResponse {
   possibleMatches: PossibleMatch[];
 }
 
+export interface PatientSummary {
+  id: string;
+  givenName: string;
+  familyName: string;
+  birthDate: string;
+  phone: string | null;
+  nationalId: string | null;
+  clinicId: string;
+}
+
 export interface MatchCandidateResponse {
   id: string;
   patientAId: string;
   patientBId: string;
+  patientA: PatientSummary | null;
+  patientB: PatientSummary | null;
   score: number;
   scoreBreakdown: string;
   status: MatchCandidateStatus;
@@ -140,6 +152,7 @@ export interface MonthlyReportResponse {
 export interface SyncConflictResponse {
   id: string;
   patientId: string;
+  patient: PatientSummary | null;
   idempotencyKey: string;
   expectedVersion: number;
   serverCurrentVersion: number;
@@ -163,6 +176,16 @@ export interface UserResponse {
   role: Role;
   clinicId: string | null;
   active: boolean;
+}
+
+export interface AuditLogResponse {
+  id: string;
+  occurredAt: string;
+  username: string;
+  role: Role;
+  action: string;
+  patientId: string | null;
+  details: string | null;
 }
 
 export interface ApiErrorBody {

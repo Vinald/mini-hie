@@ -1,4 +1,5 @@
 import type {
+  AuditLogResponse,
   ClinicResponse,
   CodeResponse,
   ConditionResponse,
@@ -235,4 +236,8 @@ export function createUser(token: string, input: CreateUserInput): Promise<UserR
 
 export function setUserActive(token: string, userId: string, active: boolean): Promise<UserResponse> {
   return request<UserResponse>(`/users/${userId}/${active ? "activate" : "deactivate"}`, { method: "POST" }, token);
+}
+
+export function listAuditLogs(token: string, patientId?: string): Promise<AuditLogResponse[]> {
+  return request<AuditLogResponse[]>(patientId ? `/audit-logs?patientId=${patientId}` : "/audit-logs", {}, token);
 }

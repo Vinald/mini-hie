@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   Stack,
   Button,
@@ -23,6 +23,7 @@ import type { ConditionResponse, LabHistoryEntry, PatientDetailResponse } from "
 export function PatientDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const { session } = useAuth();
+  const navigate = useNavigate();
   const [detail, setDetail] = useState<PatientDetailResponse | null>(null);
   const [conditions, setConditions] = useState<ConditionResponse[]>([]);
   const [labs, setLabs] = useState<LabHistoryEntry[]>([]);
@@ -106,6 +107,11 @@ export function PatientDetailPage() {
             </StructuredListRow>
           </StructuredListBody>
         </StructuredListWrapper>
+        {session?.role !== "CLINICIAN" && (
+          <Button kind="ghost" size="sm" onClick={() => navigate(`/audit-log?patientId=${patient.id}`)}>
+            View audit trail
+          </Button>
+        )}
         {canEditContact &&
           (editingContact ? (
             <ContactEditForm

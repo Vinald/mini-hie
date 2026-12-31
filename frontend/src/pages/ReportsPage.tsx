@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Stack, TextInput, Button, InlineNotification, Tag, StructuredListWrapper, StructuredListHead, StructuredListRow, StructuredListCell, StructuredListBody } from "@carbon/react";
+import { Stack, TextInput, Select, SelectItem, Button, InlineNotification, Tag, StructuredListWrapper, StructuredListHead, StructuredListRow, StructuredListCell, StructuredListBody } from "@carbon/react";
 import { useAuth } from "../auth/AuthContext";
 import { ApiError, generateReport, submitReport } from "../api/client";
+import { useClinics } from "../api/useClinics";
 import type { MonthlyReportResponse, ReportIndicator } from "../api/types";
 
 const INDICATOR_LABELS: Record<ReportIndicator, string> = {
@@ -22,8 +23,10 @@ const STATUS_TAG_TYPE: Record<MonthlyReportResponse["status"], "gray" | "green" 
 // backend's own two-step design.
 export function ReportsPage() {
   const { session } = useAuth();
+  const { clinics, clinicName } = useClinics();
   const [clinicId, setClinicId] = useState(session?.clinicId ?? "");
-  const [period, setPeriod] = useState("");
+  // Defaults to the current month, the report a records officer most often runs.
+  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
   const [report, setReport] = useState<MonthlyReportResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,7 +64,12 @@ export function ReportsPage() {
       <h2>Monthly reports</h2>
       <form onSubmit={handleGenerate} style={{ maxWidth: "40rem" }}>
         <Stack gap={4} orientation="horizontal" style={{ alignItems: "flex-end" }}>
-          <TextInput id="reportClinicId" labelText="Clinic id" value={clinicId} onChange={(e) => setClinicId(e.target.value)} />
+          <Select id="reportClinicId" labelText="Clinic" value={clinicId} onChange={(e) => setClinicId(e.target.value)}>
+            <SelectItem value="" text="Choose a clinic" />
+            {clinics.map((c) => (
+              <SelectItem key={c.id} value={c.id} text={c.name} />
+            ))}
+          </Select>
           <TextInput
             id="period"
             labelText="Period (yyyy-MM)"
@@ -80,7 +88,7 @@ export function ReportsPage() {
       {report && (
         <div>
           <h3 style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            {report.clinicId.slice(0, 8)} · {report.period}
+            {clinicName(report.clinicId)} · {report.period}
             <Tag type={STATUS_TAG_TYPE[report.status]} size="md">
               {report.status}
             </Tag>

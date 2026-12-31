@@ -19,9 +19,9 @@ import type { SyncConflictResponse } from "../api/types";
 
 const headers = [
   { key: "patient", header: "Patient" },
-  { key: "expectedVersion", header: "Expected version" },
-  { key: "serverCurrentVersion", header: "Server version" },
-  { key: "requestedPhone", header: "Requested phone" },
+  { key: "currentPhone", header: "Phone on server" },
+  { key: "requestedPhone", header: "Phone from device" },
+  { key: "versions", header: "Version (device / server)" },
   { key: "clientRecordedAt", header: "Recorded offline at" },
 ];
 
@@ -60,10 +60,10 @@ export function SyncConflictsPage() {
 
   const rows = conflicts.map((c) => ({
     id: c.id,
-    patient: c.patientId.slice(0, 8),
-    expectedVersion: c.expectedVersion,
-    serverCurrentVersion: c.serverCurrentVersion,
+    patient: c.patient ? `${c.patient.givenName} ${c.patient.familyName}` : c.patientId.slice(0, 8),
+    currentPhone: c.patient?.phone ?? "-",
     requestedPhone: c.requestedPhone ?? "-",
+    versions: `${c.expectedVersion} / ${c.serverCurrentVersion}`,
     clientRecordedAt: new Date(c.clientRecordedAt).toLocaleString(),
   }));
 
@@ -71,7 +71,8 @@ export function SyncConflictsPage() {
     <Stack gap={6}>
       <h2>Sync conflicts</h2>
       <p style={{ color: "var(--cds-text-secondary)" }}>
-        Offline contact-info edits whose version had already moved on by the time they synced - see docs/DESIGN.md Stage 6.
+        Contact edits made on an offline device after someone else had already changed the same patient. Accepting
+        applies the device's edit; rejecting keeps what is on the server.
       </p>
       {error && <InlineNotification kind="error" title="Error" subtitle={error} lowContrast hideCloseButton />}
       {conflicts.length === 0 ? (

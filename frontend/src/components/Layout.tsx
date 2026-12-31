@@ -20,7 +20,7 @@ export function Layout() {
   }
 
   return (
-    <Theme theme="g100">
+    <Theme theme="g100" className="mini-hie-theme">
       <Header aria-label="mini-hie">
         <HeaderName href="#" prefix="" onClick={(e) => go(e, "/patients")}>
           mini-hie
@@ -42,6 +42,9 @@ export function Layout() {
               </HeaderMenuItem>
               <HeaderMenuItem href="#" onClick={(e) => go(e, "/sync-conflicts")}>
                 Sync conflicts
+              </HeaderMenuItem>
+              <HeaderMenuItem href="#" onClick={(e) => go(e, "/audit-log")}>
+                Audit log
               </HeaderMenuItem>
               {session?.role === "ADMIN" && (
                 <HeaderMenuItem href="#" onClick={(e) => go(e, "/users")}>
