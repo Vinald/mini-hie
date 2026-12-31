@@ -1,6 +1,7 @@
 package ug.minihie.security;
 
 import jakarta.validation.Valid;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,6 +28,14 @@ public class AuthController {
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new InvalidCredentialsException();
+        }
+
+        // Checked after the password so a wrong guess can't tell whether
+        // an account exists but is deactivated. A token issued before
+        // deactivation stays valid until it expires (app.jwt.expiration-ms),
+        // since requests are authorized from the token alone.
+        if (!user.isActive()) {
+            throw new AccessDeniedException("account is deactivated");
         }
 
         String token = jwtService.generateToken(user);

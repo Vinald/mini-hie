@@ -43,6 +43,11 @@ export function Layout() {
               <HeaderMenuItem href="#" onClick={(e) => go(e, "/sync-conflicts")}>
                 Sync conflicts
               </HeaderMenuItem>
+              {session?.role === "ADMIN" && (
+                <HeaderMenuItem href="#" onClick={(e) => go(e, "/users")}>
+                  Users
+                </HeaderMenuItem>
+              )}
             </>
           )}
         </HeaderNavigation>

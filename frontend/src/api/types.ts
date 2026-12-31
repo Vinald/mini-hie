@@ -118,6 +118,19 @@ export interface SyncConflictResponse {
   accepted: boolean | null;
 }
 
+export interface ClinicResponse {
+  id: string;
+  name: string;
+}
+
+export interface UserResponse {
+  id: string;
+  username: string;
+  role: Role;
+  clinicId: string | null;
+  active: boolean;
+}
+
 export interface ApiErrorBody {
   message: string;
 }
