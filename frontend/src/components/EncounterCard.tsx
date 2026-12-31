@@ -39,12 +39,14 @@ export function EncounterCard({
   const canRecord = session?.role === "CLINICIAN" && session.clinicId === encounter.clinicId;
   const [diagnosis, setDiagnosis] = useState<CodeResponse | null>(null);
   const [labTest, setLabTest] = useState<CodeResponse | null>(null);
+  const [adding, setAdding] = useState<"diagnosis" | "lab" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function run(action: () => Promise<unknown>) {
     setError(null);
     try {
       await action();
+      setAdding(null);
       onChanged();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "action failed");
@@ -94,11 +96,19 @@ export function EncounterCard({
               ))}
             </ul>
           )}
-          {canRecord && (
+          {canRecord && adding !== "diagnosis" && (
+            <Button kind="ghost" size="sm" onClick={() => setAdding("diagnosis")}>
+              Add diagnosis
+            </Button>
+          )}
+          {canRecord && adding === "diagnosis" && (
             <form onSubmit={addDiagnosis} className="mini-hie-inline-form">
-              <CodePicker id={`icd-${encounter.id}`} system="icd" label="Add diagnosis (ICD-10)" onSelect={setDiagnosis} />
+              <CodePicker id={`icd-${encounter.id}`} system="icd" label="Diagnosis (ICD-10)" onSelect={setDiagnosis} />
               <Button type="submit" size="md" disabled={!diagnosis}>
                 Add
+              </Button>
+              <Button kind="ghost" size="md" onClick={() => setAdding(null)}>
+                Cancel
               </Button>
             </form>
           )}
@@ -115,11 +125,19 @@ export function EncounterCard({
               ))}
             </Stack>
           )}
-          {canRecord && (
+          {canRecord && adding !== "lab" && (
+            <Button kind="ghost" size="sm" onClick={() => setAdding("lab")}>
+              Order lab test
+            </Button>
+          )}
+          {canRecord && adding === "lab" && (
             <form onSubmit={orderLab} className="mini-hie-inline-form">
-              <CodePicker id={`loinc-${encounter.id}`} system="loinc" label="Order lab test (LOINC)" onSelect={setLabTest} />
+              <CodePicker id={`loinc-${encounter.id}`} system="loinc" label="Lab test (LOINC)" onSelect={setLabTest} />
               <Button type="submit" size="md" disabled={!labTest}>
                 Order
+              </Button>
+              <Button kind="ghost" size="md" onClick={() => setAdding(null)}>
+                Cancel
               </Button>
             </form>
           )}
