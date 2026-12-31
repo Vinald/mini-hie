@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import {
   Stack,
@@ -11,49 +11,46 @@ import {
   StructuredListRow,
   StructuredListCell,
   StructuredListBody,
-  DataTable,
-  Table,
-  TableHead,
-  TableRow,
-  TableHeader,
-  TableBody,
-  TableCell,
-  TableContainer,
 } from "@carbon/react";
 import { useAuth } from "../auth/AuthContext";
-import { ApiError, getConditions, getPatient, grantConsent } from "../api/client";
-import type { ConditionResponse, PatientDetailResponse } from "../api/types";
-
-const encounterHeaders = [
-  { key: "startedAt", header: "Started" },
-  { key: "status", header: "Status" },
-  { key: "encounterClass", header: "Class" },
-  { key: "reasonText", header: "Reason" },
-];
+import { ApiError, getConditions, getLabHistory, getPatient, grantConsent } from "../api/client";
+import { useClinics } from "../api/useClinics";
+import { EncounterCard } from "../components/EncounterCard";
+import { RecordVisitForm } from "../components/RecordVisitForm";
+import type { ConditionResponse, LabHistoryEntry, PatientDetailResponse } from "../api/types";
 
 export function PatientDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const { session } = useAuth();
   const [detail, setDetail] = useState<PatientDetailResponse | null>(null);
   const [conditions, setConditions] = useState<ConditionResponse[]>([]);
+  const [labs, setLabs] = useState<LabHistoryEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { clinicName } = useClinics();
   const [consentClinicId, setConsentClinicId] = useState("");
   const [consentMessage, setConsentMessage] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!session || !patientId) return;
-    setError(null);
     getPatient(session.token, patientId)
-      .then(setDetail)
+      .then((next) => {
+        setDetail(next);
+        setError(null);
+      })
       .catch((e) => setError(e instanceof ApiError ? e.message : "failed to load patient"));
-    // Conditions share the same consent rule as the patient itself (see
-    // PatientAccessGuard) - if the patient fetch above was denied, this
-    // will fail the same way, so its own error is swallowed quietly
-    // rather than shown twice.
+    // Diagnoses and labs share the same consent rule as the patient
+    // itself (see PatientAccessGuard) - if the patient fetch above was
+    // denied, these fail the same way, so their errors are swallowed
+    // quietly rather than shown three times.
     getConditions(session.token, patientId)
       .then(setConditions)
       .catch(() => undefined);
+    getLabHistory(session.token, patientId)
+      .then(setLabs)
+      .catch(() => undefined);
   }, [session, patientId]);
+
+  useEffect(load, [load]);
 
   async function handleGrantConsent(event: FormEvent) {
     event.preventDefault();
@@ -76,13 +73,9 @@ export function PatientDetailPage() {
   }
 
   const { patient, encounters } = detail;
-  const encounterRows = encounters.map((e) => ({
-    id: e.id,
-    startedAt: new Date(e.startedAt).toLocaleString(),
-    status: e.status,
-    encounterClass: e.encounterClass,
-    reasonText: e.reasonText ?? "-",
-  }));
+  // Newest visit first, the way a clinician scans a chart.
+  const visits = [...encounters].reverse();
+  const canRecordVisit = session?.role === "CLINICIAN" && !patient.mergedIntoId;
 
   return (
     <Stack gap={7}>
@@ -121,58 +114,39 @@ export function PatientDetailPage() {
             </StructuredListRow>
             <StructuredListRow>
               <StructuredListCell>Home clinic</StructuredListCell>
-              <StructuredListCell>{patient.clinicId}</StructuredListCell>
+              <StructuredListCell>{clinicName(patient.clinicId)}</StructuredListCell>
             </StructuredListRow>
           </StructuredListBody>
         </StructuredListWrapper>
       </div>
 
-      <div>
-        <h3>Visit history</h3>
-        {encounters.length === 0 ? (
-          <p>No visits recorded.</p>
-        ) : (
-          <DataTable rows={encounterRows} headers={encounterHeaders}>
-            {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
-              <TableContainer>
-                <Table {...getTableProps()}>
-                  <TableHead>
-                    <TableRow>
-                      {headers.map((header) => (
-                        <TableHeader {...getHeaderProps({ header })} key={header.key}>
-                          {header.header}
-                        </TableHeader>
-                      ))}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {rows.map((row) => (
-                      <TableRow {...getRowProps({ row })} key={row.id}>
-                        {row.cells.map((cell) => (
-                          <TableCell key={cell.id}>{cell.value}</TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </DataTable>
-        )}
-      </div>
+      {canRecordVisit && (
+        <div>
+          <h3>Record a visit</h3>
+          <p className="mini-hie-muted" style={{ marginBottom: "1rem" }}>
+            Recorded at {clinicName(session?.clinicId)}.
+          </p>
+          <RecordVisitForm patientId={patient.id} onRecorded={load} />
+        </div>
+      )}
 
       <div>
-        <h3>Diagnoses</h3>
-        {conditions.length === 0 ? (
-          <p>No diagnoses recorded.</p>
+        <h3>Visits</h3>
+        {visits.length === 0 ? (
+          <p>No visits recorded.</p>
         ) : (
-          <ul>
-            {conditions.map((c) => (
-              <li key={c.id}>
-                {c.icdCode} - {c.icdDisplay} ({new Date(c.recordedAt).toLocaleDateString()})
-              </li>
+          <Stack gap={5}>
+            {visits.map((encounter) => (
+              <EncounterCard
+                key={encounter.id}
+                encounter={encounter}
+                clinicName={clinicName(encounter.clinicId)}
+                conditions={conditions.filter((c) => c.encounterId === encounter.id)}
+                labs={labs.filter((l) => l.order.encounterId === encounter.id)}
+                onChanged={load}
+              />
             ))}
-          </ul>
+          </Stack>
         )}
       </div>
 

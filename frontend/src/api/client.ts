@@ -1,17 +1,23 @@
 import type {
   ClinicResponse,
+  CodeResponse,
   ConditionResponse,
   ConsentResponse,
   EncounterClass,
+  EncounterResponse,
   EncounterStatus,
+  LabHistoryEntry,
   LoginResponse,
   MatchCandidateResponse,
   MatchCandidateStatus,
   MonthlyReportResponse,
+  ObservationResponse,
+  ObservationStatus,
   PatientDetailResponse,
   PatientRegistrationResponse,
   PatientResponse,
   Role,
+  ServiceRequestResponse,
   SyncConflictResponse,
   SyncConflictStatus,
   UserResponse,
@@ -102,8 +108,48 @@ export interface EncounterInput {
   reasonText?: string;
 }
 
-export function createEncounter(token: string, patientId: string, input: EncounterInput) {
-  return request(`/patients/${patientId}/encounters`, { method: "POST", body: JSON.stringify(input) }, token);
+export function createEncounter(token: string, patientId: string, input: EncounterInput): Promise<EncounterResponse> {
+  return request<EncounterResponse>(`/patients/${patientId}/encounters`, { method: "POST", body: JSON.stringify(input) }, token);
+}
+
+export function searchIcdCodes(token: string, query: string): Promise<CodeResponse[]> {
+  return request<CodeResponse[]>(`/codes/icd?q=${encodeURIComponent(query)}`, {}, token);
+}
+
+export function searchLoincCodes(token: string, query: string): Promise<CodeResponse[]> {
+  return request<CodeResponse[]>(`/codes/loinc?q=${encodeURIComponent(query)}`, {}, token);
+}
+
+export function createCondition(token: string, encounterId: string, icdCode: string): Promise<ConditionResponse> {
+  return request<ConditionResponse>(`/encounters/${encounterId}/conditions`, { method: "POST", body: JSON.stringify({ icdCode }) }, token);
+}
+
+export function createServiceRequest(token: string, encounterId: string, loincCode: string): Promise<ServiceRequestResponse> {
+  return request<ServiceRequestResponse>(
+    `/encounters/${encounterId}/service-requests`,
+    { method: "POST", body: JSON.stringify({ loincCode }) },
+    token,
+  );
+}
+
+// Exactly one of valueQuantity or valueString - the backend rejects both or neither.
+export interface ObservationInput {
+  valueQuantity?: number;
+  valueUnit?: string;
+  valueString?: string;
+  status: ObservationStatus;
+}
+
+export function createObservation(token: string, serviceRequestId: string, input: ObservationInput): Promise<ObservationResponse> {
+  return request<ObservationResponse>(
+    `/service-requests/${serviceRequestId}/observations`,
+    { method: "POST", body: JSON.stringify(input) },
+    token,
+  );
+}
+
+export function getLabHistory(token: string, patientId: string): Promise<LabHistoryEntry[]> {
+  return request<LabHistoryEntry[]>(`/patients/${patientId}/service-requests`, {}, token);
 }
 
 export function listMatchCandidates(token: string, status: MatchCandidateStatus = "PENDING"): Promise<MatchCandidateResponse[]> {
