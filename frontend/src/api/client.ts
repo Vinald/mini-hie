@@ -1,4 +1,5 @@
 import type {
+  ClinicResponse,
   ConditionResponse,
   ConsentResponse,
   EncounterClass,
@@ -10,8 +11,10 @@ import type {
   PatientDetailResponse,
   PatientRegistrationResponse,
   PatientResponse,
+  Role,
   SyncConflictResponse,
   SyncConflictStatus,
+  UserResponse,
 } from "./types";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
@@ -147,4 +150,27 @@ export function resolveSyncConflict(token: string, conflictId: string, acceptCli
     { method: "POST", body: JSON.stringify({ acceptClient }) },
     token,
   );
+}
+
+export function listClinics(token: string): Promise<ClinicResponse[]> {
+  return request<ClinicResponse[]>("/clinics", {}, token);
+}
+
+export interface CreateUserInput {
+  username: string;
+  password: string;
+  role: Role;
+  clinicId?: string;
+}
+
+export function listUsers(token: string): Promise<UserResponse[]> {
+  return request<UserResponse[]>("/users", {}, token);
+}
+
+export function createUser(token: string, input: CreateUserInput): Promise<UserResponse> {
+  return request<UserResponse>("/users", { method: "POST", body: JSON.stringify(input) }, token);
+}
+
+export function setUserActive(token: string, userId: string, active: boolean): Promise<UserResponse> {
+  return request<UserResponse>(`/users/${userId}/${active ? "activate" : "deactivate"}`, { method: "POST" }, token);
 }
