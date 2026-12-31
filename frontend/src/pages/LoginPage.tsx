@@ -30,7 +30,8 @@ export function LoginPage() {
     <Theme theme="g10" className="mini-hie-theme">
       <div style={{ display: "flex", justifyContent: "center", paddingTop: "10vh" }}>
         <Tile style={{ width: "24rem" }}>
-          <h2 style={{ marginBottom: "0.5rem" }}>mini-hie</h2>
+          <h2 style={{ marginBottom: "0.25rem" }}>mini-hie</h2>
+          <p style={{ marginBottom: "1rem" }}>Mini Health Information Exchange</p>
           <p style={{ fontSize: "0.8rem", color: "var(--cds-text-secondary)", marginBottom: "1.5rem" }}>
             Demo accounts (password <code>password123</code>): <code>clinician.kampala</code>, <code>clinician.entebbe</code>,{" "}
             <code>records.officer</code>, <code>admin</code>.
