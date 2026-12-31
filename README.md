@@ -5,7 +5,7 @@ A personal Java project simulating a small Health Information Exchange
 clinics, lets diagnoses and lab results be recorded in standard medical
 codes, and lets the Ministry get its monthly totals.
 
-Built in stages, each one useful on its own. See [docs/PLAN.md](docs/PLAN.md)
+Built in stages, each one useful on its own. See [docs/DESIGN.md](docs/DESIGN.md)
 for the full plan, the reasoning behind each design decision, and what's
 left to build.
 
@@ -50,7 +50,7 @@ Password for all of them is `password123`.
 | `records.officer` | RECORDS_OFFICER | - |
 | `admin` | ADMIN | - |
 
-## What's built (stages 1-7, see docs/PLAN.md for the full reasoning)
+## What's built (stages 1-7, see docs/DESIGN.md for the full reasoning)
 
 | Stage | What it does | Who uses it |
 |---|---|---|
@@ -71,7 +71,7 @@ mvn test
 
 Runs the unit test suite (mocked repositories, no database needed) plus a
 full-stack integration test against a real MySQL via Testcontainers - the
-latter needs Docker running. See `docs/PLAN.md`'s Testing section for what
+latter needs Docker running. See `docs/DESIGN.md`'s Testing section for what
 each covers.
 
 ## Environment variables

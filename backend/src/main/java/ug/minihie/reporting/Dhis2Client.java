@@ -24,7 +24,7 @@ public class Dhis2Client {
     public void submitDataValueSet(String orgUnitId, String period, Map<ReportIndicator, Long> values) {
         if (!properties.isConfigured()) {
             throw new IllegalStateException(
-                    "dhis2.base-url is not configured - see docs/PLAN.md Stage 5's \"bring your own DHIS2 instance\" decision");
+                    "dhis2.base-url is not configured - see docs/DESIGN.md Stage 5's \"bring your own DHIS2 instance\" decision");
         }
 
         // DHIS2 monthly periods are "yyyyMM", not "yyyy-MM" - the only

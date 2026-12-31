@@ -47,7 +47,7 @@
 
         <!-- Stage 4: real authentication (login issuing a JWT) and role-based
              authorization (@PreAuthorize on controller methods), rather than
-             a trusted header - see docs/PLAN.md Stage 4. -->
+             a trusted header - see docs/DESIGN.md Stage 4. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>

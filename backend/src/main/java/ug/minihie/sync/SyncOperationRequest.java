@@ -18,7 +18,7 @@ public record SyncOperationRequest(
         @NotBlank String idempotencyKey,
         @NotNull SyncOperationType type,
         // When the offline device actually performed this operation, not
-        // when it finally syncs - see docs/PLAN.md Stage 6.
+        // when it finally syncs - see docs/DESIGN.md Stage 6.
         @NotNull Instant recordedAt,
 
         // CREATE_ENCOUNTER fields

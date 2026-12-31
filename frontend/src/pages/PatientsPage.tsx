@@ -26,7 +26,7 @@ const headers = [
 ];
 
 // There's no clinic-listing endpoint (clinics are fixture data on the
-// backend - see docs/PLAN.md), so this is a clinic id text field rather
+// backend - see docs/DESIGN.md), so this is a clinic id text field rather
 // than a dropdown. Defaults to the signed-in clinician's own clinic,
 // since that's the only clinic a CLINICIAN account can list anyway.
 export function PatientsPage() {

@@ -1,5 +1,5 @@
 -- Supports Stage 2's "possible match" human review queue - see
--- docs/PLAN.md. Each row is one scored comparison between two patients
+-- docs/DESIGN.md. Each row is one scored comparison between two patients
 -- that the matcher wasn't confident enough to auto-merge.
 CREATE TABLE match_candidate (
     id CHAR(36) PRIMARY KEY,

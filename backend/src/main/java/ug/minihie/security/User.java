@@ -14,7 +14,7 @@ import java.util.UUID;
 // created administratively (seeded as demo data for this project; a real
 // deployment would have an admin-only user-management flow, which Stage 4
 // doesn't build since it's not the part of the sector this project is
-// trying to teach - see docs/PLAN.md).
+// trying to teach - see docs/DESIGN.md).
 @Entity
 @Table(name = "app_user")
 public class User {

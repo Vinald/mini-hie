@@ -6,7 +6,7 @@ import type { Role } from "../api/types";
 // allowedRoles omitted means "any authenticated user" - most screens
 // (patient detail, patient list) are open to every role, with the
 // backend itself enforcing the finer-grained clinic/consent rules (see
-// docs/PLAN.md Stage 4). Only screens that are entirely role-restricted
+// docs/DESIGN.md Stage 4). Only screens that are entirely role-restricted
 // on the backend (match review, Stage 5/6 admin screens) pass this.
 export function ProtectedRoute({ children, allowedRoles }: { children: ReactNode; allowedRoles?: Role[] }) {
   const { session } = useAuth();

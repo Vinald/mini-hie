@@ -1,6 +1,6 @@
 -- A small curated subset of LOINC lab tests relevant to a general clinic -
 -- same reasoning as icd_code: the full ~100,000-term code system is
--- overkill for this project. See docs/PLAN.md Stage 3.
+-- overkill for this project. See docs/DESIGN.md Stage 3.
 CREATE TABLE loinc_code (
     code VARCHAR(16) PRIMARY KEY,
     display VARCHAR(255) NOT NULL

@@ -14,7 +14,7 @@ import java.util.UUID;
 
 // A scored comparison between two patients that PatientMatcher wasn't
 // confident enough to either auto-merge or dismiss outright - the "I'm not
-// sure" middle outcome described in docs/PLAN.md Stage 2. Sits in a human
+// sure" middle outcome described in docs/DESIGN.md Stage 2. Sits in a human
 // review queue until confirmed or rejected.
 @Entity
 @Table(name = "match_candidate")

@@ -1,4 +1,4 @@
--- Who did what, when - see docs/PLAN.md Stage 4. Deliberately denormalized
+-- Who did what, when - see docs/DESIGN.md Stage 4. Deliberately denormalized
 -- (username/role copied in rather than a foreign key to app_user) so a log
 -- entry stays readable even if the user account is later changed or
 -- removed - an audit trail that breaks when its subject is edited defeats

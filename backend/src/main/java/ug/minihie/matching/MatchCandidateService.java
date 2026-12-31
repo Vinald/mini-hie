@@ -35,8 +35,7 @@ public class MatchCandidateService {
     // Merges the two patients a human reviewer confirmed are the same
     // person. The older record survives - picked as the rule because the
     // older registration is more likely to already have real history
-    // attached to it (see docs/PLAN.md Stage 2's open decision on merge
-    // direction, now locked in).
+    // attached to it (see docs/DESIGN.md Stage 2's merge rule).
     // Needs an active transaction because reassignPatient() below is a bulk
     // @Modifying query - those run directly against the database and
     // throw TransactionRequiredException without one, unlike a plain

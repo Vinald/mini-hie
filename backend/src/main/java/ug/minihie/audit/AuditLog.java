@@ -9,7 +9,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-// One row per security-relevant action - see docs/PLAN.md Stage 4.
+// One row per security-relevant action - see docs/DESIGN.md Stage 4.
 // username/role are copied in rather than referencing the User who
 // performed the action; see V14__create_audit_log_table.sql for why.
 @Entity

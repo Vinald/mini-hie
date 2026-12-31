@@ -20,7 +20,7 @@ public class MatchCandidateController {
         this.matchCandidateService = matchCandidateService;
     }
 
-    // Matches docs/PLAN.md's documented GET /match-candidates?status=pending
+    // Matches docs/DESIGN.md's documented GET /match-candidates?status=pending
     // contract. Defaults to pending since that's the only status a
     // reviewer ever needs to act on - confirmed/rejected are just history.
     @GetMapping

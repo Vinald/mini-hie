@@ -1,6 +1,6 @@
 -- A lab order - deliberately separate from its result (see
 -- observation table), since in reality an order and its result are two
--- separate events in time, not one "lab test" row. See docs/PLAN.md
+-- separate events in time, not one "lab test" row. See docs/DESIGN.md
 -- Stage 3.
 CREATE TABLE service_request (
     id CHAR(36) PRIMARY KEY,

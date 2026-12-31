@@ -7,7 +7,7 @@ import java.util.UUID;
 
 // Generating and submitting reports is a records-office/admin function,
 // not clinical work - same role split as Stage 2's match review. See
-// docs/PLAN.md Stage 5.
+// docs/DESIGN.md Stage 5.
 @PreAuthorize("hasAnyRole('RECORDS_OFFICER', 'ADMIN')")
 @RestController
 public class ReportController {

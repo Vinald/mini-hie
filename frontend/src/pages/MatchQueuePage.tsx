@@ -24,7 +24,7 @@ const headers = [
   { key: "scoreBreakdown", header: "Breakdown" },
 ];
 
-// Stage 2's review queue - the screen docs/PLAN.md calls out as the most
+// Stage 2's review queue - the screen docs/DESIGN.md calls out as the most
 // interesting one to build, since it's a real decision a human makes
 // (confirm or reject a suspected duplicate), not just a CRUD form.
 export function MatchQueuePage() {

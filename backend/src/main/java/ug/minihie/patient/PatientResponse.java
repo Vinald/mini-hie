@@ -21,7 +21,7 @@ public record PatientResponse(
         UUID mergedIntoId,
         // A caller needs this to make a future PATCH /patients/{id} or
         // offline-queued contact edit against the version they actually
-        // read - see docs/PLAN.md Stage 6.
+        // read - see docs/DESIGN.md Stage 6.
         long version
 ) {
     public static PatientResponse from(Patient patient) {

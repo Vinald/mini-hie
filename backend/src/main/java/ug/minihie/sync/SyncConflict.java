@@ -14,7 +14,7 @@ import java.util.UUID;
 // A queued UPSERT_PATIENT_CONTACT operation that couldn't be applied
 // because the patient had already moved past the version the offline
 // device last saw - see V20__create_sync_conflict_table.sql and
-// docs/PLAN.md Stage 6. Sits here until a records officer accepts or
+// docs/DESIGN.md Stage 6. Sits here until a records officer accepts or
 // rejects it.
 @Entity
 @Table(name = "sync_conflict")

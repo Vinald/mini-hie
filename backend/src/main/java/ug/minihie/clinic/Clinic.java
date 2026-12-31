@@ -27,7 +27,7 @@ public class Clinic {
 
     // Null until someone points this project at a real DHIS2 instance and
     // fills in that instance's own org unit id for this clinic - see
-    // docs/PLAN.md Stage 5.
+    // docs/DESIGN.md Stage 5.
     //
     // Explicit column name: Hibernate's camelCase-to-snake_case naming
     // strategy doesn't insert an underscore between a digit and the

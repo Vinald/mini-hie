@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServic
 
 // Entry point for the whole app. One Spring Boot application, split into
 // clean packages (clinic, patient, encounter, fhir, config) rather than
-// separate microservices - see docs/PLAN.md for why.
+// separate microservices - see docs/DESIGN.md for why.
 //
 // UserDetailsServiceAutoConfiguration is excluded because this app's auth
 // never uses Spring Security's UserDetailsService/AuthenticationManager

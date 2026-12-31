@@ -8,7 +8,7 @@ import ug.minihie.consent.ConsentRepository;
 import java.util.UUID;
 
 // The one place Stage 4's "fully enforced" consent rule actually lives -
-// see docs/PLAN.md Stage 4. Used by every read path that can expose a
+// see docs/DESIGN.md Stage 4. Used by every read path that can expose a
 // patient's cross-clinic history (PatientService.getById,
 // ConditionService.listByPatient): a clinician can always see a patient
 // registered at their own clinic, and can see any patient at all once

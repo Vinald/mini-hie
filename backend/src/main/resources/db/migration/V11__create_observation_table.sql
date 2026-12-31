@@ -1,7 +1,7 @@
 -- A lab result, linked back to the order it answers via service_request_id
 -- rather than embedded in the order itself - an order can exist for hours
 -- or days with no result at all, and that gap is the point (see
--- service_request table's comment and docs/PLAN.md Stage 3).
+-- service_request table's comment and docs/DESIGN.md Stage 3).
 CREATE TABLE observation (
     id CHAR(36) PRIMARY KEY,
     fhir_id VARCHAR(64),

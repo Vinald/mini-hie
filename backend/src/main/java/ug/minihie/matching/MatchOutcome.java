@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 // The three-way result of running PatientMatcher against a new patient
-// registration - deliberately not a boolean. See docs/PLAN.md Stage 2 for
+// registration - deliberately not a boolean. See docs/DESIGN.md Stage 2 for
 // why collapsing this to "match or no match" would make the system falsely
 // confident. AUTO_MATCH means "treat as the existing patient, don't create
 // a new row"; POSSIBLE_MATCH means "create the new row, but also queue it

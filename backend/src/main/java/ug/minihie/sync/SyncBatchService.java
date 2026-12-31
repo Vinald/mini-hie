@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// Processes one offline-queued batch - see docs/PLAN.md Stage 6. Each
+// Processes one offline-queued batch - see docs/DESIGN.md Stage 6. Each
 // operation is handled independently: one conflicting
 // UPSERT_PATIENT_CONTACT doesn't stop the rest of the batch (an
 // unrelated CREATE_ENCOUNTER later in the same batch) from applying.
