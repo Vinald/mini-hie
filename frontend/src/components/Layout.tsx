@@ -21,7 +21,7 @@ export function Layout() {
 
   return (
     <Theme theme="g100" className="mini-hie-theme">
-      <Header aria-label="mini-hie">
+      <Header aria-label="mini-hie, Mini Health Information Exchange">
         <HeaderName href="#" prefix="" onClick={(e) => go(e, "/patients")}>
           mini-hie
         </HeaderName>
