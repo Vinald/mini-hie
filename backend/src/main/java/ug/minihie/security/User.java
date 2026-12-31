@@ -11,10 +11,10 @@ import org.hibernate.type.SqlTypes;
 import java.util.UUID;
 
 // A login account. There is no self-registration endpoint - accounts are
-// created administratively (seeded as demo data for this project; a real
-// deployment would have an admin-only user-management flow, which Stage 4
-// doesn't build since it's not the part of the sector this project is
-// trying to teach - see docs/DESIGN.md).
+// created by an ADMIN through UserAccountService (plus the demo accounts
+// seeded by V12), the way a real deployment provisions staff accounts.
+// Accounts are deactivated, never deleted, so audit log entries that name
+// a user always refer to a real account.
 @Entity
 @Table(name = "app_user")
 public class User {
@@ -33,8 +33,19 @@ public class User {
     @JdbcTypeCode(SqlTypes.CHAR)
     private UUID clinicId;
 
+    private boolean active;
+
     protected User() {
         // required by JPA
+    }
+
+    public User(UUID id, String username, String passwordHash, Role role, UUID clinicId) {
+        this.id = id;
+        this.username = username;
+        this.passwordHash = passwordHash;
+        this.role = role;
+        this.clinicId = clinicId;
+        this.active = true;
     }
 
     public UUID getId() {
@@ -55,5 +66,13 @@ public class User {
 
     public UUID getClinicId() {
         return clinicId;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }
