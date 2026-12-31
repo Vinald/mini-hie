@@ -325,6 +325,31 @@ class PatientWorkflowIntegrationTest {
         assertEquals(HttpStatus.OK, get("/encounters/" + encounterId, clinicianKampalaToken).getStatusCode());
     }
 
+    @Test
+    @Order(20)
+    void labHistoryListsEachOrderWithItsResults() {
+        ResponseEntity<List> response = get("/patients/" + patientAId + "/service-requests", clinicianKampalaToken, List.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        Map<String, Object> entry = (Map<String, Object>) response.getBody().get(0);
+        Map<String, Object> order = (Map<String, Object>) entry.get("order");
+        List<Map<String, Object>> results = (List<Map<String, Object>>) entry.get("results");
+
+        assertEquals("718-7", order.get("loincCode"));
+        assertEquals("COMPLETED", order.get("status"));
+        assertEquals(1, results.size());
+        assertEquals(13.5, results.get(0).get("valueQuantity"));
+    }
+
+    @Test
+    @Order(21)
+    void listsTheSeededClinicsForAnyAuthenticatedUser() {
+        ResponseEntity<List> response = get("/clinics", clinicianEntebbeToken, List.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(2, response.getBody().size());
+    }
+
     private String login(String username) {
         ResponseEntity<Map> response = restTemplate.postForEntity(
                 "/auth/login", Map.of("username", username, "password", DEMO_PASSWORD), Map.class);
