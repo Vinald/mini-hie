@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Stack,
-  TextInput,
+  Select,
+  SelectItem,
   Button,
   InlineNotification,
   DataTable,
@@ -17,6 +18,7 @@ import {
 } from "@carbon/react";
 import { useAuth } from "../auth/AuthContext";
 import { ApiError, listPatientsByClinic } from "../api/client";
+import { useClinics } from "../api/useClinics";
 import type { PatientResponse } from "../api/types";
 
 const headers = [
@@ -25,12 +27,12 @@ const headers = [
   { key: "gender", header: "Gender" },
 ];
 
-// There's no clinic-listing endpoint (clinics are fixture data on the
-// backend - see docs/DESIGN.md), so this is a clinic id text field rather
-// than a dropdown. Defaults to the signed-in clinician's own clinic,
-// since that's the only clinic a CLINICIAN account can list anyway.
+// Defaults to the signed-in clinician's own clinic, the only clinic a
+// CLINICIAN account can list - so a clinician gets no picker at all.
+// Records officers and admins can pick any clinic.
 export function PatientsPage() {
   const { session } = useAuth();
+  const { clinics, clinicName } = useClinics();
   const navigate = useNavigate();
   const [clinicId, setClinicId] = useState(session?.clinicId ?? "");
   const [patients, setPatients] = useState<PatientResponse[] | null>(null);
@@ -66,7 +68,16 @@ export function PatientsPage() {
       <h2>Patients</h2>
       <form onSubmit={handleSearch}>
         <Stack gap={4} orientation="horizontal" style={{ alignItems: "flex-end" }}>
-          <TextInput id="clinicId" labelText="Clinic id" value={clinicId} onChange={(e) => setClinicId(e.target.value)} />
+          {session?.role === "CLINICIAN" ? (
+            <p>{clinicName(clinicId)}</p>
+          ) : (
+            <Select id="clinicId" labelText="Clinic" value={clinicId} onChange={(e) => setClinicId(e.target.value)}>
+              <SelectItem value="" text="Choose a clinic" />
+              {clinics.map((c) => (
+                <SelectItem key={c.id} value={c.id} text={c.name} />
+              ))}
+            </Select>
+          )}
           <Button type="submit" disabled={loading}>
             {loading ? "Loading..." : "List patients"}
           </Button>

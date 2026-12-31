@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   Stack,
-  TextInput,
   Button,
   InlineNotification,
   Tag,
@@ -13,8 +12,10 @@ import {
   StructuredListBody,
 } from "@carbon/react";
 import { useAuth } from "../auth/AuthContext";
-import { ApiError, getConditions, getLabHistory, getPatient, grantConsent } from "../api/client";
+import { ApiError, getConditions, getLabHistory, getPatient } from "../api/client";
 import { useClinics } from "../api/useClinics";
+import { ConsentPanel } from "../components/ConsentPanel";
+import { ContactEditForm } from "../components/ContactEditForm";
 import { EncounterCard } from "../components/EncounterCard";
 import { RecordVisitForm } from "../components/RecordVisitForm";
 import type { ConditionResponse, LabHistoryEntry, PatientDetailResponse } from "../api/types";
@@ -27,8 +28,7 @@ export function PatientDetailPage() {
   const [labs, setLabs] = useState<LabHistoryEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const { clinicName } = useClinics();
-  const [consentClinicId, setConsentClinicId] = useState("");
-  const [consentMessage, setConsentMessage] = useState<string | null>(null);
+  const [editingContact, setEditingContact] = useState(false);
 
   const load = useCallback(() => {
     if (!session || !patientId) return;
@@ -52,19 +52,6 @@ export function PatientDetailPage() {
 
   useEffect(load, [load]);
 
-  async function handleGrantConsent(event: FormEvent) {
-    event.preventDefault();
-    if (!session || !patientId) return;
-    setConsentMessage(null);
-    try {
-      await grantConsent(session.token, patientId, consentClinicId);
-      setConsentMessage(`Consent granted for clinic ${consentClinicId}.`);
-      setConsentClinicId("");
-    } catch (e) {
-      setConsentMessage(e instanceof ApiError ? e.message : "failed to grant consent");
-    }
-  }
-
   if (error) {
     return <InlineNotification kind="error" title="Can't view this patient" subtitle={error} lowContrast hideCloseButton />;
   }
@@ -76,6 +63,7 @@ export function PatientDetailPage() {
   // Newest visit first, the way a clinician scans a chart.
   const visits = [...encounters].reverse();
   const canRecordVisit = session?.role === "CLINICIAN" && !patient.mergedIntoId;
+  const canEditContact = session?.role === "CLINICIAN" && session.clinicId === patient.clinicId && !patient.mergedIntoId;
 
   return (
     <Stack gap={7}>
@@ -118,6 +106,21 @@ export function PatientDetailPage() {
             </StructuredListRow>
           </StructuredListBody>
         </StructuredListWrapper>
+        {canEditContact &&
+          (editingContact ? (
+            <ContactEditForm
+              patient={patient}
+              onSaved={() => {
+                setEditingContact(false);
+                load();
+              }}
+              onCancel={() => setEditingContact(false)}
+            />
+          ) : (
+            <Button kind="tertiary" size="sm" onClick={() => setEditingContact(true)}>
+              Edit contact details
+            </Button>
+          ))}
       </div>
 
       {canRecordVisit && (
@@ -151,24 +154,8 @@ export function PatientDetailPage() {
       </div>
 
       <div>
-        <h3>Grant consent</h3>
-        <p style={{ color: "var(--cds-text-secondary)", marginBottom: "1rem" }}>
-          Lets another clinic see this patient's full shared history - see docs/DESIGN.md Stage 4. Only this patient's own
-          clinic can grant it.
-        </p>
-        <form onSubmit={handleGrantConsent} style={{ maxWidth: "28rem" }}>
-          <Stack gap={4} orientation="horizontal" style={{ alignItems: "flex-end" }}>
-            <TextInput
-              id="consentClinicId"
-              labelText="Clinic id to grant access to"
-              value={consentClinicId}
-              onChange={(e) => setConsentClinicId(e.target.value)}
-              required
-            />
-            <Button type="submit">Grant</Button>
-          </Stack>
-        </form>
-        {consentMessage && <p style={{ marginTop: "0.75rem" }}>{consentMessage}</p>}
+        <h3>Consent to share</h3>
+        <ConsentPanel patient={patient} />
       </div>
     </Stack>
   );
