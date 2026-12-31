@@ -165,6 +165,16 @@ export interface UserResponse {
   active: boolean;
 }
 
+export interface AuditLogResponse {
+  id: string;
+  occurredAt: string;
+  username: string;
+  role: Role;
+  action: string;
+  patientId: string | null;
+  details: string | null;
+}
+
 export interface ApiErrorBody {
   message: string;
 }
