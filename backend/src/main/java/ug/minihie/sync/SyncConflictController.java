@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 // Resolving sync conflicts is a records-office/admin job - same role as
-// reviewing Stage 2's match queue. See docs/PLAN.md Stage 6.
+// reviewing Stage 2's match queue. See docs/DESIGN.md Stage 6.
 @PreAuthorize("hasAnyRole('RECORDS_OFFICER', 'ADMIN')")
 @RestController
 @RequestMapping("/sync/conflicts")

@@ -41,7 +41,7 @@ public class Encounter {
     private Instant startedAt;
     private Instant endedAt;
 
-    // Free text for now - see Stage 3 in docs/PLAN.md for why this stays
+    // Free text for now - see Stage 3 in docs/DESIGN.md for why this stays
     // even after diagnoses become coded.
     private String reasonText;
 

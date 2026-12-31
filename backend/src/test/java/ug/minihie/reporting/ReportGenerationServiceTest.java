@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 
 // All repositories mocked - this tests ReportGenerationService's own
 // logic (period parsing, draft-reset behavior, assembling the three
-// indicator values), not the database. See docs/PLAN.md Stage 5.
+// indicator values), not the database. See docs/DESIGN.md Stage 5.
 @ExtendWith(MockitoExtension.class)
 class ReportGenerationServiceTest {
 

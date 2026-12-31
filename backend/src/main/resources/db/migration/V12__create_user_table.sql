@@ -1,5 +1,5 @@
 -- Real accounts for Stage 4's JWT login, rather than a trusted header -
--- see docs/PLAN.md Stage 4. clinic_id is null for roles not tied to one
+-- see docs/DESIGN.md Stage 4. clinic_id is null for roles not tied to one
 -- clinic (RECORDS_OFFICER, ADMIN); a CLINICIAN always belongs to exactly
 -- one clinic, which is what lets PatientService enforce "a clinician can
 -- only act as their own clinic".

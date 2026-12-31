@@ -104,7 +104,7 @@ public class PatientService {
     }
 
     // Queues each candidate PatientMatcher wasn't confident about for human
-    // review, rather than silently picking one - see docs/PLAN.md Stage 2
+    // review, rather than silently picking one - see docs/DESIGN.md Stage 2
     // on why the "possible match" outcome exists at all.
     private List<PatientRegistrationResponse.PossibleMatch> recordPossibleMatches(UUID newPatientId, MatchOutcome outcome) {
         Instant now = Instant.now();
@@ -150,7 +150,7 @@ public class PatientService {
                 .toList();
     }
 
-    // Stage 6's one editable write path - see docs/PLAN.md. Used both by
+    // Stage 6's one editable write path - see docs/DESIGN.md. Used both by
     // PatientController's PATCH endpoint directly and by
     // ug.minihie.sync.SyncBatchService for an UPSERT_PATIENT_CONTACT
     // operation, so the optimistic-concurrency check only has to live in

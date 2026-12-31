@@ -1,5 +1,5 @@
 -- A patient's consent for a specific clinic to see their history recorded
--- elsewhere - see docs/PLAN.md Stage 4. Never deleted, only revoked (a
+-- elsewhere - see docs/DESIGN.md Stage 4. Never deleted, only revoked (a
 -- revoked_at timestamp), so there's a permanent record of what was granted
 -- and when - the same append-only reasoning as patient.merged_into_id.
 CREATE TABLE consent (

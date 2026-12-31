@@ -10,7 +10,7 @@ import java.time.LocalDate;
 import java.util.Locale;
 
 // Scores how likely two patient records are to be the same real person.
-// No single field is trusted alone - see docs/PLAN.md Stage 2 for why
+// No single field is trusted alone - see docs/DESIGN.md Stage 2 for why
 // national ID, phone, and exact-spelling name matches all fail in normal,
 // expected ways. This is a weighted sum of per-field similarity, in the
 // spirit of Fellegi-Sunter record linkage, without the full statistical
@@ -23,7 +23,7 @@ public class PatientSimilarityScorer {
     // Weights sum to 1.0. familyName and birthDate carry the most weight
     // since they're the most discriminating fields that are actually
     // almost always present; phone is weighted low on its own because it's
-    // commonly shared across a household (see docs/PLAN.md).
+    // commonly shared across a household (see docs/DESIGN.md).
     private static final double WEIGHT_FAMILY_NAME = 0.35;
     private static final double WEIGHT_GIVEN_NAME = 0.15;
     private static final double WEIGHT_BIRTH_DATE = 0.30;

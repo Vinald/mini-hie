@@ -159,7 +159,7 @@ class PatientWorkflowIntegrationTest {
     @Order(7)
     void aDifferentClinicCannotViewThePatientWithoutConsent() {
         // Stage 4's "fully enforced" consent rule - see
-        // docs/PLAN.md and PatientAccessGuard.
+        // docs/DESIGN.md and PatientAccessGuard.
         ResponseEntity<Map> response = get("/patients/" + patientAId, clinicianEntebbeToken);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());

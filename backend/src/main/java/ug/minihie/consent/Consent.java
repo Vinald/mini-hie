@@ -11,7 +11,7 @@ import java.util.UUID;
 
 // Patient-level, not encounter-level: once a patient consents to let a
 // clinic see their shared history, that clinic can see all of it, not
-// just specific visits - see docs/PLAN.md Stage 4 and
+// just specific visits - see docs/DESIGN.md Stage 4 and
 // PatientAccessGuard, which is what actually enforces this.
 @Entity
 @Table(name = "consent")

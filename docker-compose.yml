@@ -28,7 +28,7 @@ services:
   # A real FHIR R4 server. We call this over HTTP to mirror our own
   # Patient/Encounter records as FHIR resources, rather than embedding a
   # FHIR library and skipping the server entirely - talking to a real
-  # FHIR server is the point of using FHIR at all (see docs/PLAN.md).
+  # FHIR server is the point of using FHIR at all (see docs/DESIGN.md).
   hapi-fhir:
     image: hapiproject/hapi:v7.4.0
     environment:

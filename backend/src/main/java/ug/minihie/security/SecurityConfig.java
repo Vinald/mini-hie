@@ -21,7 +21,7 @@ import java.util.List;
 // forge a request from), no login redirect pages - just "does this
 // request carry a valid token, and does the account's role allow this
 // specific endpoint" (the latter via @PreAuthorize on controller methods,
-// enabled below). See docs/PLAN.md Stage 4.
+// enabled below). See docs/DESIGN.md Stage 4.
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity

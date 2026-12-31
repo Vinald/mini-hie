@@ -26,7 +26,7 @@ public class EncounterController {
     }
 
     // Not consent-guarded like PatientService.getById - a known scope cut
-    // for Stage 4 (see docs/PLAN.md). Fetching a single encounter by its
+    // for Stage 4 (see docs/DESIGN.md). Fetching a single encounter by its
     // own id is typically done right after creating it, by the same
     // clinician; the cross-clinic exposure Stage 4 is actually guarding
     // against is reading a patient's full history, not one known

@@ -14,7 +14,7 @@ public interface ConditionRepository extends JpaRepository<Condition, UUID> {
 
     // Stage 5's "malaria cases confirmed" indicator - a native query
     // because Condition only stores encounterId (a raw foreign key, not a
-    // JPA association - see docs/PLAN.md's architecture notes), so getting
+    // JPA association - see docs/DESIGN.md's architecture notes), so getting
     // from a condition to "which clinic" needs an explicit join to
     // encounter that plain derived-query methods can't express.
     @Query(value = """

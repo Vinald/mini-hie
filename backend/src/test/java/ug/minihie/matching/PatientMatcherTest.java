@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 // PatientRepository is mocked rather than hitting a real database - this
 // is testing PatientMatcher's decision logic (blocking + thresholds), not
 // the repository or the schema, so a real PatientSimilarityScorer plus a
-// mocked PatientRepository is the right boundary. See docs/PLAN.md Stage 2.
+// mocked PatientRepository is the right boundary. See docs/DESIGN.md Stage 2.
 @ExtendWith(MockitoExtension.class)
 class PatientMatcherTest {
 
@@ -81,7 +81,7 @@ class PatientMatcherTest {
     @Test
     void moderateSimilarityIsAPossibleMatchNotAutoMatched() {
         // Misspelled family name, same birth date, different phone - the
-        // exact "noisy near-duplicate" scenario from docs/PLAN.md Stage 2.
+        // exact "noisy near-duplicate" scenario from docs/DESIGN.md Stage 2.
         Patient existing = patient("Amina", "Okello", LocalDate.of(1990, 4, 12), null, "+256700111222");
         PatientRegistrationRequest request = request("Amina", "Okelllo", LocalDate.of(1990, 4, 12), null, "+256799000000");
 

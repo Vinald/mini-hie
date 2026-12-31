@@ -38,7 +38,7 @@ public class Patient {
     @Enumerated(EnumType.STRING)
     private Gender gender;
 
-    // Nullable on purpose - see docs/PLAN.md Stage 2 for why a missing
+    // Nullable on purpose - see docs/DESIGN.md Stage 2 for why a missing
     // national ID or a phone shared across a household is the normal case
     // here, not an edge case.
     private String nationalId;
@@ -59,7 +59,7 @@ public class Patient {
     // /patients/{id}, SyncBatchService's UPSERT_PATIENT_CONTACT handling)
     // compares a caller's last-seen version against this one to detect a
     // conflicting edit, rather than blindly overwriting - see
-    // docs/PLAN.md Stage 6.
+    // docs/DESIGN.md Stage 6.
     @Version
     private long version;
 

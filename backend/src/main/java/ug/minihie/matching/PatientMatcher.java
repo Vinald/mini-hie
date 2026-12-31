@@ -13,15 +13,15 @@ import java.util.Map;
 import java.util.UUID;
 
 // Decides whether a new patient registration is likely a duplicate of an
-// existing patient, possibly from a different clinic - see docs/PLAN.md
+// existing patient, possibly from a different clinic - see docs/DESIGN.md
 // Stage 2, "the idea" the whole project is built around. Runs before the
 // new patient row is saved.
 @Component
 public class PatientMatcher {
 
     // Chosen as reasonable starting points, not tuned against real data -
-    // see docs/PLAN.md: thresholds should be tuned against a table of
-    // realistic noisy-pair test cases, which this project doesn't have yet.
+    // see docs/DESIGN.md Stage 2. Checked against the noisy-pair cases in
+    // PatientSimilarityScorerTest and PatientMatcherTest.
     private static final double AUTO_MATCH_THRESHOLD = 0.85;
     private static final double POSSIBLE_MATCH_THRESHOLD = 0.55;
 
@@ -82,7 +82,7 @@ public class PatientMatcher {
     // Blocking: narrows the comparison set with cheap indexed lookups
     // before running similarity scoring on each candidate, so matching
     // doesn't become an O(n) scan - let alone O(n^2) - over every patient
-    // in the system. See docs/PLAN.md Stage 2.
+    // in the system. See docs/DESIGN.md Stage 2.
     private List<Patient> blockCandidates(PatientRegistrationRequest candidate) {
         Map<UUID, Patient> candidates = new LinkedHashMap<>();
 

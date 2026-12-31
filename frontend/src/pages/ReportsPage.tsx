@@ -16,7 +16,7 @@ const STATUS_TAG_TYPE: Record<MonthlyReportResponse["status"], "gray" | "green" 
   FAILED: "red",
 };
 
-// Stage 5's monthly reporting screen - see docs/PLAN.md. Generating (which
+// Stage 5's monthly reporting screen - see docs/DESIGN.md. Generating (which
 // only reads this project's own data) and submitting (which calls out to a
 // configured DHIS2 instance) are two separate actions, matching the
 // backend's own two-step design.

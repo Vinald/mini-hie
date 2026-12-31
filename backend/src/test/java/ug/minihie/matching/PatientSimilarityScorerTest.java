@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Unit tests for the weighted scoring at the heart of Stage 2 - see
-// docs/PLAN.md. No Spring context, no database: PatientSimilarityScorer
+// docs/DESIGN.md. No Spring context, no database: PatientSimilarityScorer
 // has no dependencies of its own, so this is pure logic testing.
 class PatientSimilarityScorerTest {
 
@@ -45,7 +45,7 @@ class PatientSimilarityScorerTest {
 
     @Test
     void misspelledFamilyNameStillScoresHigh() {
-        // The exact scenario Stage 2 exists for - see docs/PLAN.md on why
+        // The exact scenario Stage 2 exists for - see docs/DESIGN.md on why
         // spelling variation shouldn't be treated as "not a match".
         Patient existing = patient("Amina", "Okello", LocalDate.of(1990, 4, 12), Gender.FEMALE, "+256700111222");
         PatientRegistrationRequest candidate = request("Amina", "Okelo", LocalDate.of(1990, 4, 12), Gender.FEMALE, "+256700111222");
@@ -57,7 +57,7 @@ class PatientSimilarityScorerTest {
 
     @Test
     void sharedPhoneAloneIsNotEnoughToMatch() {
-        // See docs/PLAN.md Stage 2: a phone is often shared across a
+        // See docs/DESIGN.md Stage 2: a phone is often shared across a
         // household, so it must never be decisive on its own.
         Patient existing = patient("Amina", "Okello", LocalDate.of(1990, 4, 12), Gender.FEMALE, "+256700111222");
         PatientRegistrationRequest candidate = request("Peter", "Ssali", LocalDate.of(1978, 1, 1), Gender.MALE, "+256700111222");

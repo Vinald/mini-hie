@@ -33,7 +33,7 @@ import static org.mockito.Mockito.*;
 // resubmitting skip reapplying) and conflict detection (does a stale
 // expectedVersion get queued instead of applied). The actual clinic-match
 // and version-comparison logic lives in those services and is tested in
-// their own test classes - see docs/PLAN.md Stage 6.
+// their own test classes - see docs/DESIGN.md Stage 6.
 @ExtendWith(MockitoExtension.class)
 class SyncBatchServiceTest {
 

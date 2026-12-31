@@ -25,7 +25,7 @@ const headers = [
   { key: "clientRecordedAt", header: "Recorded offline at" },
 ];
 
-// Stage 6's conflict review queue - see docs/PLAN.md. A conflict here means
+// Stage 6's conflict review queue - see docs/DESIGN.md. A conflict here means
 // an offline device's edit arrived with a version the patient had already
 // moved past; accepting applies it anyway (overwriting the current data),
 // rejecting discards it and leaves the patient untouched.
@@ -71,7 +71,7 @@ export function SyncConflictsPage() {
     <Stack gap={6}>
       <h2>Sync conflicts</h2>
       <p style={{ color: "var(--cds-text-secondary)" }}>
-        Offline contact-info edits whose version had already moved on by the time they synced - see docs/PLAN.md Stage 6.
+        Offline contact-info edits whose version had already moved on by the time they synced - see docs/DESIGN.md Stage 6.
       </p>
       {error && <InlineNotification kind="error" title="Error" subtitle={error} lowContrast hideCloseButton />}
       {conflicts.length === 0 ? (

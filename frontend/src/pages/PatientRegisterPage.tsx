@@ -80,7 +80,7 @@ export function PatientRegisterPage() {
   );
 }
 
-// The three outcomes PatientMatcher can produce (see docs/PLAN.md Stage 2)
+// The three outcomes PatientMatcher can produce (see docs/DESIGN.md Stage 2)
 // are shown distinctly rather than just "success", since the outcome
 // itself is the interesting part of this screen.
 function RegistrationResult({ result, onView }: { result: PatientRegistrationResponse; onView: (id: string) => void }) {

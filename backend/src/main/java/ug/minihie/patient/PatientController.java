@@ -39,7 +39,7 @@ public class PatientController {
         return patientService.listByClinic(clinicId);
     }
 
-    // Stage 6's one editable field set - see docs/PLAN.md. Only the
+    // Stage 6's one editable field set - see docs/DESIGN.md. Only the
     // patient's own clinic may edit it (enforced in
     // PatientService.updateContact), and a stale expectedVersion is
     // rejected rather than silently overwritten.

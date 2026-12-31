@@ -1,5 +1,5 @@
 -- One row per clinic per reporting period (e.g. "2026-12") - see
--- docs/PLAN.md Stage 5. Generating a report is a separate step from
+-- docs/DESIGN.md Stage 5. Generating a report is a separate step from
 -- submitting it (status starts DRAFT, moves to SUBMITTED or FAILED only
 -- after a real attempt to send it to DHIS2), so a clinic can review the
 -- numbers before anything leaves this system.

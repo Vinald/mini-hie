@@ -179,7 +179,7 @@ export function PatientDetailPage() {
       <div>
         <h3>Grant consent</h3>
         <p style={{ color: "var(--cds-text-secondary)", marginBottom: "1rem" }}>
-          Lets another clinic see this patient's full shared history - see docs/PLAN.md Stage 4. Only this patient's own
+          Lets another clinic see this patient's full shared history - see docs/DESIGN.md Stage 4. Only this patient's own
           clinic can grant it.
         </p>
         <form onSubmit={handleGrantConsent} style={{ maxWidth: "28rem" }}>

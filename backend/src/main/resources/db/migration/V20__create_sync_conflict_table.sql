@@ -1,6 +1,6 @@
 -- A queued offline patient-contact edit that couldn't be applied because
 -- the patient's version had already moved on by the time it synced -
--- see docs/PLAN.md Stage 6. Sits in a human review queue until a records
+-- see docs/DESIGN.md Stage 6. Sits in a human review queue until a records
 -- officer accepts or rejects it, the same "don't guess, ask a person"
 -- pattern as match_candidate in Stage 2.
 CREATE TABLE sync_conflict (

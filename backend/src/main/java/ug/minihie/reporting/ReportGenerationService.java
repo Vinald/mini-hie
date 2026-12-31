@@ -19,7 +19,7 @@ import java.util.UUID;
 public class ReportGenerationService {
 
     // The three ICD-10 codes this project treats as "malaria confirmed" -
-    // see docs/PLAN.md Stage 5 and V7__create_icd_code_table.sql's seeded
+    // see docs/DESIGN.md Stage 5 and V7__create_icd_code_table.sql's seeded
     // codes.
     private static final List<String> MALARIA_ICD_CODES = List.of("B50", "B51", "B54");
 

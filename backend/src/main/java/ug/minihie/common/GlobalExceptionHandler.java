@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
     // PatientService.updateContact's explicit expectedVersion comparison
     // (an IllegalStateException), which catches staleness across separate
     // requests rather than a true concurrent-transaction collision. See
-    // docs/PLAN.md Stage 6.
+    // docs/DESIGN.md Stage 6.
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLock(OptimisticLockingFailureException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse("patient was modified concurrently, please retry"));

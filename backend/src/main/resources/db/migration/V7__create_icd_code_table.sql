@@ -1,5 +1,5 @@
 -- A small curated subset of ICD-10, not the full ~70,000-code system - see
--- docs/PLAN.md Stage 3 for why: nobody hand-types a 70,000-item dropdown,
+-- docs/DESIGN.md Stage 3 for why: nobody hand-types a 70,000-item dropdown,
 -- and the full code set is overkill for this project's purpose. Picked
 -- for relevance to a general clinic, including conditions common in the
 -- Ugandan context this project is modeled on.
