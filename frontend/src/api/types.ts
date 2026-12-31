@@ -11,6 +11,8 @@ export type MatchCandidateStatus = "PENDING" | "CONFIRMED_MATCH" | "REJECTED";
 export type ReportStatus = "DRAFT" | "SUBMITTED" | "FAILED";
 export type ReportIndicator = "OUTPATIENT_ATTENDANCES" | "MALARIA_CASES_CONFIRMED" | "LAB_TESTS_COMPLETED";
 export type SyncConflictStatus = "PENDING" | "RESOLVED";
+export type ServiceRequestStatus = "DRAFT" | "ACTIVE" | "COMPLETED";
+export type ObservationStatus = "PRELIMINARY" | "FINAL" | "CORRECTED";
 
 export interface LoginResponse {
   token: string;
@@ -53,6 +55,38 @@ export interface ConditionResponse {
   icdCode: string;
   icdDisplay: string;
   recordedAt: string;
+}
+
+export interface CodeResponse {
+  code: string;
+  display: string;
+}
+
+export interface ServiceRequestResponse {
+  id: string;
+  fhirId: string | null;
+  encounterId: string;
+  patientId: string;
+  loincCode: string;
+  loincDisplay: string;
+  status: ServiceRequestStatus;
+  orderedAt: string;
+}
+
+export interface ObservationResponse {
+  id: string;
+  fhirId: string | null;
+  serviceRequestId: string;
+  valueQuantity: number | null;
+  valueUnit: string | null;
+  valueString: string | null;
+  status: ObservationStatus;
+  resultedAt: string;
+}
+
+export interface LabHistoryEntry {
+  order: ServiceRequestResponse;
+  results: ObservationResponse[];
 }
 
 export interface PatientDetailResponse {
