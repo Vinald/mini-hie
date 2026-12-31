@@ -174,6 +174,22 @@ export function listConsents(token: string, patientId: string): Promise<ConsentR
   return request<ConsentResponse[]>(`/patients/${patientId}/consents`, {}, token);
 }
 
+export function revokeConsent(token: string, consentId: string): Promise<ConsentResponse> {
+  return request<ConsentResponse>(`/consents/${consentId}/revoke`, { method: "POST" }, token);
+}
+
+// expectedVersion is the patient version the form was loaded with; the
+// backend rejects the edit with 409 if someone changed the patient since.
+export interface PatientContactInput {
+  phone: string | null;
+  nationalId: string | null;
+  expectedVersion: number;
+}
+
+export function updatePatientContact(token: string, patientId: string, input: PatientContactInput): Promise<PatientResponse> {
+  return request<PatientResponse>(`/patients/${patientId}`, { method: "PATCH", body: JSON.stringify(input) }, token);
+}
+
 export function generateReport(token: string, clinicId: string, period: string): Promise<MonthlyReportResponse> {
   return request<MonthlyReportResponse>(`/clinics/${clinicId}/reports?period=${period}`, { method: "POST" }, token);
 }
