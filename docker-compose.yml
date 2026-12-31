@@ -52,11 +52,29 @@ services:
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-minihie}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-minihie}
       HAPI_FHIR_BASE_URL: http://hapi-fhir:8080/fhir
+      # The browser calls the API from the frontend's origin, so CORS has
+      # to allow wherever the frontend is published on the host.
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_HOST_PORT:-5173}
+      # Dev-only default from application.yml unless overridden here.
+      APP_JWT_SECRET: ${JWT_SECRET:-mini-hie-dev-only-jwt-secret-change-before-any-real-deployment}
     depends_on:
       mysql:
         condition: service_healthy
       hapi-fhir:
         condition: service_started
+
+  # The React frontend as static files behind nginx. It's a separate
+  # client of the API (see docs/DESIGN.md Stage 7), so the API address is
+  # passed in at build time and the browser talks to the app directly.
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:${APP_HOST_PORT:-8080}
+    ports:
+      - "${WEB_HOST_PORT:-5173}:80"
+    depends_on:
+      - app
 
 volumes:
   minihie-mysql-data:
