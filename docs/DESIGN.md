@@ -1,474 +1,433 @@
-# mini-hie: Project Plan
+# mini-hie (Mini Health Information Exchange): design
 
 **Author:** Okiror Samuel Vinald
-**Started:** 23 December 2026
 
-A personal Java project to build a deeper understanding of how the health
-sector fits together, by building a small Health Information Exchange (HIE).
+This document explains how mini-hie is put together and why: the data
+model behind each feature, the decisions that shaped it, and the
+trade-offs that were made on purpose. The [README](../README.md) covers
+running the project; this covers how it works.
 
 ## The idea
 
-A patient visits Clinic A, gets a lab test, then goes to Clinic B. Clinic B
-can find the same patient, see their history, and the Ministry gets its
-monthly totals. This project is the system in the middle that makes this
-work.
+A patient visits Clinic A and gets a lab test, then later turns up at
+Clinic B. Clinic B should be able to find that same patient, see their
+history (with the patient's consent), and the Ministry of Health should
+get its monthly totals without anyone retyping numbers. A Health
+Information Exchange (HIE) is the system in the middle that makes this
+work. mini-hie is a small but complete one.
 
-## How this project will be built
+The system is organised into seven stages. Each builds on the one before
+and works on its own:
 
-The first full pass through all six stages is built with AI assistance
-(Claude), with heavy inline comments explaining *why* code is structured the
-way it is, not just what it does. Once that reference build exists, the plan
-is to redesign and rebuild the system from scratch by hand, using this
-version as a worked example rather than a copy-paste source. The goal of
-that second pass is to internalize the design decisions, not just produce
-working code twice.
-
-## Build stages
-
-Each stage works on its own, so the project can stop at any point and still
-be useful.
-
-| Stage | Build | What it teaches |
+| Stage | Capability | Health-sector concept |
 |---|---|---|
-| 1 | Patient registration and visits | How clinics work, FHIR `Patient` and `Encounter` |
-| 2 | Patient matching across clinics | Why duplicate records are hard: spelling variations, missing IDs, shared phones |
-| 3 | Diagnoses and lab orders/results | Medical coding: ICD-10 for diagnoses, LOINC for lab tests |
-| 4 | Shared patient history | Consent, access roles, audit logs |
-| 5 | Monthly reports sent to DHIS2 | How patient data becomes national statistics |
-| 6 | Offline clinics that sync later | Conflict handling and unreliable internet |
-| 7 (optional, later) | Standalone React frontend | Consuming your own API as a real client would, separate from the backend's own concerns |
+| 1 | Patient registration and visits | FHIR `Patient` and `Encounter` |
+| 2 | Patient matching across clinics | Record linkage: misspellings, missing IDs, shared phones |
+| 3 | Diagnoses, lab orders and results | Medical coding: ICD-10 and LOINC |
+| 4 | Login, roles, consent, audit log | Who may see what, and proof of who did |
+| 5 | Monthly aggregate reports to DHIS2 | How patient data becomes national statistics |
+| 6 | Offline batch sync with conflict handling | Clinics with unreliable internet |
+| 7 | React frontend | Consuming the API as a real, separate client |
 
-Stage 2 is the most valuable: patient matching is a real, difficult problem
-and a strong interview topic. Stage 7 is optional and comes last — it's a
-demo layer on top of the finished backend, not where this project's core
-learning value is.
+All patient data in the project is made up.
 
-## Technology
+## Architecture
 
-- **Language and framework:** Java 21, Spring Boot 3
-- **Build tool:** Maven
-- **Database:** MySQL
-- **Containerization:** the whole app (not just its dependencies) runs as a Docker container, built from the project's own Dockerfile and wired into `docker-compose.yml` alongside MySQL and HAPI FHIR
-- **Health data standard:** FHIR R4, using HAPI FHIR
-- **Deployment:** Docker
-- **Architecture:** one application split into clean modules, not microservices
-- **Data:** made-up patient data only
+```mermaid
+flowchart LR
+    UI["React frontend<br/>(Vite, Carbon)"] -- "REST + JWT" --> API["Spring Boot API"]
+    API -- "JPA / Flyway" --> DB[("MySQL")]
+    API -- "FHIR R4 over HTTP" --> FHIR["HAPI FHIR server"]
+    API -. "dataValueSets<br/>(optional)" .-> DHIS2["DHIS2 instance"]
+```
+
+- **One application, clean modules, not microservices.** The backend is a
+  single Spring Boot app split into packages by domain: `patient`,
+  `encounter`, `matching`, `coding`, `condition`, `labs`, `consent`,
+  `audit`, `security`, `reporting`, `sync`, `clinic`, plus `fhir` for the
+  FHIR mappers and `common` for error handling. The interesting problems
+  here are data problems, not deployment problems, and one deployable
+  keeps transactions simple.
+- **MySQL is the source of truth.** Flyway owns the schema
+  (`backend/src/main/resources/db/migration`, V1 to V22) and Hibernate
+  runs with `ddl-auto: validate`, so any drift between entities and
+  migrations fails at startup instead of in production.
+- **Entities reference each other by id, not JPA associations.** A
+  `Condition` stores `encounterId`, not an `Encounter` object. Modules
+  stay decoupled, nothing lazy-loads across module boundaries, and every
+  cross-module read is an explicit repository call. Where a query needs
+  to cross tables (for example "malaria cases at this clinic this month")
+  it is a native SQL join.
+- **FHIR is a mirror, not the database.** Each patient, encounter,
+  diagnosis, lab order and result is also created on a real HAPI FHIR R4
+  server through HAPI's client, and the returned FHIR id is stored on the
+  row. Talking to a real FHIR server is the point of using FHIR at all;
+  embedding a FHIR library and never sending anything anywhere would
+  miss it. If the FHIR server is down, the write still succeeds locally
+  and the mirror is logged as skipped: a clinic must never be blocked
+  from registering a patient because a downstream system is unavailable.
+- **The frontend is a separate client.** It lives in its own folder,
+  builds to static files served by nginx, and calls the API over HTTP
+  with CORS like any third-party consumer. It has no access to backend
+  internals, which keeps the API honest.
+- **Errors are consistent.** `GlobalExceptionHandler` maps exceptions to
+  a `{"message": "..."}` body: 400 for bad input, 401 for bad credentials,
+  403 for authorization and consent failures, 404 for missing resources,
+  409 for state conflicts (already reviewed, stale version, duplicate
+  username).
+
+---
+
+## Stage 1: Patient registration and visits
+
+A clinic registers a patient and records visits for them.
+
+**Data model**
+- `clinic`: `id`, `name`, `dhis2_org_unit_id` (Stage 5).
+- `patient` (FHIR `Patient`): `id` (UUID), `fhir_id`, `given_name`,
+  `family_name`, `birth_date`, `gender` (FHIR `AdministrativeGender`),
+  `national_id` and `phone` (both nullable on purpose, see Stage 2),
+  `clinic_id` (the registering clinic), `created_at`, `merged_into_id`
+  (Stage 2), `version` (Stage 6).
+- `encounter` (FHIR `Encounter`): `id`, `fhir_id`, `patient_id`,
+  `clinic_id` (where the visit happened, which can differ from the
+  patient's home clinic), `status` (planned, in-progress, finished),
+  `encounter_class` (ambulatory, emergency, inpatient), `started_at`,
+  `ended_at`, `reason_text`.
+
+**Endpoints**
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/patients` | Register a patient (runs Stage 2 matching first) |
+| GET | `/patients/{id}` | Patient with visit history |
+| GET | `/patients?clinicId=` | Patients registered at a clinic |
+| POST | `/patients/{id}/encounters` | Record a visit |
+| GET | `/encounters/{id}` | One visit |
+| GET | `/clinics` | The clinics, for pickers |
+
+A mapper layer (`ug.minihie.fhir`) converts between the app's own
+entities and HAPI's FHIR model objects, keeping the domain model separate
+from the FHIR wire format.
+
+---
+
+## Stage 2: Patient matching across clinics
+
+When Clinic B registers someone who may already exist at Clinic A, the
+system should find them instead of creating a duplicate, and say so when
+it isn't sure rather than guessing.
+
+### Why this is hard
+
+No single field can be trusted alone. National IDs are often missing.
+Phones are shared across a household. Names are spelled differently from
+one registration to the next. A birth date is sometimes only a birth
+year. Matching therefore has to be multi-field, weighted and
+threshold-based, never "if field X matches, it's the same person".
+
+### How the matcher works (`PatientMatcher`, `PatientSimilarityScorer`)
+
+1. **Deterministic fast path.** If the new registration has a national
+   ID and an existing patient has the same one, that's an automatic
+   match and scoring is skipped. This is an indexed lookup
+   (`idx_patient_national_id`).
+2. **Blocking.** Candidates are narrowed cheaply before any scoring:
+   existing patients with the exact same birth date, or whose family
+   name starts with the same first three letters (case-insensitive).
+   Three letters tolerates a misspelled ending while keeping the
+   candidate set small. Without blocking, every registration would be
+   compared against every patient.
+3. **Weighted similarity.** Each candidate gets a score from 0 to 1, a
+   weighted sum of per-field similarity, Fellegi-Sunter in spirit
+   (weight each field by how discriminating it is) without the full
+   statistical framework:
+
+   | Field | Comparison | Weight |
+   |---|---|---|
+   | Family name | Jaro-Winkler | 0.35 |
+   | Birth date | exact = 1.0, same year = partial credit | 0.30 |
+   | Given name | Jaro-Winkler | 0.15 |
+   | Phone | exact | 0.15 |
+   | Gender | exact | 0.05 |
+
+   String similarity comes from Apache Commons Text, not a hand-rolled
+   implementation. Phone is weighted low because a shared household
+   phone alone must never merge two people.
+4. **Three outcomes, not two.**
+   - score of 0.85 or more: **auto-match**, the existing record is returned
+   - 0.55 up to 0.85: **possible match**, the new patient is created and
+     the pair goes to a human review queue
+   - below 0.55: **new patient**
+
+   The possible-match queue is the most important decision in this
+   stage: it makes the system honest about uncertainty.
+
+Each queued pair is a `match_candidate` row (`patient_a_id`,
+`patient_b_id`, `score`, `score_breakdown` with the per-field scores,
+`status`, `reviewed_by`, `reviewed_at`). The review screen shows both
+records side by side with the per-field scores.
+
+### Merging
+
+Confirming a match merges the two records. **The older record survives**,
+because it is the one most likely to already carry real history. The
+newer record's encounters are reassigned to the survivor, and the newer
+row gets `merged_into_id` pointing at it. Nothing is ever deleted: the
+audit trail matters. The reviewer is recorded from the logged-in account,
+not a free-text field.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/match-candidates?status=pending` | Review queue, with both patients embedded |
+| POST | `/match-candidates/{id}/confirm` | Merge the pair |
+| POST | `/match-candidates/{id}/reject` | Keep them as two patients |
+
+The thresholds and weights are checked against realistic noisy pairs in
+`PatientSimilarityScorerTest` and `PatientMatcherTest` (misspelled names,
+missing IDs, two different people sharing a phone).
+
+---
+
+## Stage 3: Diagnoses, lab orders and results
+
+A visit can record coded diagnoses and lab tests. This is where the
+system stops using free text and becomes interoperable: "how many
+malaria cases this month" becomes a query on a code, not a string search.
+
+### Coding
+
+- Diagnoses use **ICD-10** and lab tests use **LOINC**. The full code
+  systems are huge (around 70,000 ICD-10 codes and 100,000+ LOINC terms),
+  so the project seeds a curated subset relevant to a clinic: 51 ICD-10
+  codes and 25 LOINC tests, loaded by Flyway migrations V7 and V8.
+- Clinicians search by name or code (`GET /codes/icd?q=`,
+  `GET /codes/loinc?q=`) through a type-ahead picker, never a giant
+  dropdown.
+- The client sends only the code. The display text is looked up
+  server-side and copied onto the record, so a diagnosis can't carry a
+  code that doesn't exist or a label that doesn't match it, and it still
+  reads correctly if the seed data is edited later.
+
+### Orders and results are separate events
+
+A lab **order** (`service_request`, FHIR `ServiceRequest`) and its
+**result** (`observation`, FHIR `Observation`) are two tables linked by a
+foreign key, not one "lab test" row. A result can arrive hours or days
+later, or never, and can be amended: an observation is `preliminary`,
+`final` or `corrected`, and a result can be numeric (`value_quantity` +
+`unit`) or text (`value_string`), exactly one of the two. A final or
+corrected result moves its order to `completed`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/codes/icd?q=`, `/codes/loinc?q=` | Search seeded codes |
+| POST | `/encounters/{id}/conditions` | Record a diagnosis |
+| GET | `/patients/{id}/conditions` | Diagnosis history |
+| POST | `/encounters/{id}/service-requests` | Order a lab test |
+| GET | `/service-requests/{id}` | One lab order |
+| POST | `/service-requests/{id}/observations` | Record a result |
+| GET | `/patients/{id}/service-requests` | Lab history: each order with its results |
+
+---
+
+## Stage 4: Login, roles, consent and audit
+
+Real login, role-based access, and a patient's consent actually gating
+who can see their cross-clinic history: enforced, not just recorded.
+
+### Roles
+
+- **CLINICIAN**: tied to exactly one clinic. Does the clinical work and
+  can only act at their own clinic. Can see a patient registered
+  elsewhere only while that patient has an active consent for the
+  clinician's clinic.
+- **RECORDS_OFFICER**: reviews the match queue and sync conflicts,
+  manages consent, runs reports, reads the audit log. Sees across clinics,
+  since that oversight is the point of the role.
+- **ADMIN**: manages accounts (create, deactivate, reactivate) and has
+  the same oversight screens. No clinic of its own.
+
+### Authentication
+
+`POST /auth/login` checks a BCrypt password hash and issues a JWT (HS256,
+jjwt) carrying the username, role and clinic id, so every later request
+is authorised from the token without a database round trip. The API is
+stateless: no sessions, no CSRF, `@PreAuthorize` on controllers for role
+checks. There is no self-registration; accounts are provisioned by an
+admin, the way a real deployment works. Deactivated accounts can't log
+in; because authorisation reads the token alone, a token issued before
+deactivation stays valid until it expires (one hour by default).
+
+### Consent
+
+Consent is patient-level: once a patient consents to a clinic
+(`POST /patients/{id}/consents`), that clinic sees their whole shared
+history. Only the patient's own clinic (or a records officer) can grant
+or revoke it. Revoking sets `revoked_at`; consent rows are never
+deleted.
+
+The rule lives in one place, `PatientAccessGuard`, and is applied to
+every read that can expose a patient's data: the patient record,
+diagnoses, lab history, a single visit, a single lab order, the consent
+list itself, and the auto-match path of registration (which would
+otherwise leak another clinic's patient just by registering a
+look-alike).
+
+### Audit log
+
+Every security-relevant action writes an `audit_log` row: patient views,
+denied access, consent changes, contact edits, report generation and
+submission, sync conflict resolution, and account changes. Username and
+role are copied into the row rather than foreign-keyed, so an entry stays
+readable even if the account changes later. `GET /audit-logs` (optionally
+`?patientId=`) is for records officers and admins.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/auth/login` | Get a JWT |
+| POST | `/patients/{id}/consents` | Grant consent to a clinic |
+| POST | `/consents/{id}/revoke` | Revoke consent |
+| GET | `/patients/{id}/consents` | Consent history |
+| GET | `/audit-logs` | Audit trail |
+| GET, POST | `/users` | List and create accounts (admin) |
+| POST | `/users/{id}/deactivate`, `/users/{id}/activate` | Account status (admin) |
+
+---
+
+## Stage 5: Monthly reports to DHIS2
+
+Turn the recorded visits, diagnoses and labs into the monthly aggregate
+counts a facility submits to DHIS2, the platform most African health
+ministries use for national reporting.
+
+**Why aggregates, not patient records.** DHIS2's core API
+(`/api/dataValueSets`) takes counts per organisation unit, per period,
+per data element. That is the real shape of national reporting, and it
+is also why this stage needs no consent check: an aggregate count is
+nobody's personal data.
+
+**Indicators** (three is enough to show the pattern):
+- Outpatient attendances: encounters at the clinic in the month
+- Malaria cases confirmed: diagnoses with ICD-10 `B50`, `B51` or `B54`
+  at the clinic in the month
+- Lab tests completed: completed lab orders at the clinic in the month
+
+**Two steps, on purpose.**
+1. `POST /clinics/{clinicId}/reports?period=yyyy-MM` computes the counts
+   and stores a `monthly_report` with its `monthly_report_value` lines.
+   It reads only this project's own data and needs nothing external.
+   Regenerating a report replaces its values and returns it to draft.
+2. `POST /reports/{id}/submit` builds a DHIS2 `dataValueSet` (period
+   converted to DHIS2's `yyyyMM`) and posts it to the configured
+   instance. Success or failure is recorded on the report.
+
+**Bring your own DHIS2 instance.** A real DHIS2 is too heavy to run in
+this project's Docker Compose, and public demo servers change over time.
+So `dhis2.base-url`, credentials and the three data element UIDs are
+blank by default in `application.yml`, and submission fails with a clear,
+recorded error until they are filled in against a real instance (data
+element UIDs are generated per instance, so they can't be guessed). Each
+clinic's DHIS2 org unit id is stored on the `clinic` row.
+
+---
+
+## Stage 6: Offline clinics that sync later
+
+A clinic without a live connection queues its work on a device and
+submits it as one batch when connectivity returns. When two offline
+edits to the same patient genuinely conflict, the system catches it
+instead of letting one silently overwrite the other.
+
+**An editable field to conflict on.** Registration, visits and labs are
+all pure creates, so nothing could conflict. Stage 6 adds one editable
+field set, a patient's phone and national ID, through
+`PATCH /patients/{id}` with an `expectedVersion` and a JPA `@Version`
+column. A stale `expectedVersion` returns 409 instead of overwriting.
+
+**Batch submission (`POST /sync/batches`).** Each queued operation
+carries a client-generated `idempotencyKey` and the time the edit
+actually happened on the device. Two operation types:
+- `CREATE_ENCOUNTER`: a pure create. The concern here is unreliable
+  internet: retrying a batch after a dropped connection must not record
+  the visit twice. The `sync_operation_ledger` table guarantees it: an
+  idempotency key that was already applied returns its original result.
+- `UPSERT_PATIENT_CONTACT`: carries the `expectedVersion` the device last
+  saw. If the patient has changed since, the edit is **not** applied.
+  It is stored as a `sync_conflict` for a person to decide, the same
+  "don't guess, ask" approach as Stage 2's review queue.
+
+One failing operation doesn't stop the rest of the batch; each operation
+gets its own result.
+
+**Resolution.** `GET /sync/conflicts?status=pending` lists conflicts
+with the patient as it is now on the server, so a reviewer can compare
+the current phone with the one the device sent.
+`POST /sync/conflicts/{id}/resolve` with `acceptClient: true` applies
+the device's edit; `false` discards it.
+
+Conflicting new-patient registrations from two offline devices are not a
+Stage 6 problem: they are two rows, and Stage 2's matcher handles them.
+
+---
+
+## Stage 7: React frontend
+
+A UI for everything above, built as a separate project in `frontend/`.
+
+- React 19 + TypeScript + Vite, with IBM's Carbon Design System (the
+  design system OpenMRS 3 uses, which fits the health-sector setting).
+- A thin hand-written API client (`src/api/client.ts`) mirrors the
+  backend DTOs. A generated OpenAPI client would be more machinery than
+  this needs.
+- The JWT session is kept in `localStorage` so a refresh doesn't log the
+  user out. That is a known trade-off for a demo client (an XSS payload
+  could read it), not a pattern for production.
+- Screens are shown by role, and the backend enforces the same rules
+  independently. The UI only avoids offering actions that would be
+  rejected.
+
+| Screen | Roles |
+|---|---|
+| Patients by clinic, register patient (with match outcome) | all |
+| Patient record: visits, diagnoses, labs, consent, contact edit, record visit/diagnosis/lab/result | all (recording: clinician at that clinic) |
+| Match review (side-by-side comparison) | records officer, admin |
+| Monthly reports | records officer, admin |
+| Sync conflicts | records officer, admin |
+| Audit log | records officer, admin |
+| User accounts | admin |
+
+---
 
 ## Testing
 
-- Unit tests (`PatientSimilarityScorerTest`, `PatientMatcherTest`,
-  `MatchCandidateServiceTest`) cover Stage 2's matching logic directly,
-  with repositories mocked - no database needed, run in milliseconds.
-- `PatientWorkflowIntegrationTest` runs the full stack - real MySQL via
-  Testcontainers, real Flyway migrations, real Hibernate schema
-  validation, real controllers - with only the FHIR client mocked out, so
-  it never depends on a running HAPI server. It walks one connected
-  workflow: register → visit → diagnosis → lab order → result → a noisy
-  near-duplicate registration → review queue → confirmed merge → error
-  cases. This is the kind of test that would have caught the column-name,
-  column-type, and missing-`@Transactional` bugs found by hand during
-  Stage 1-3 development, instead of needing a live `docker compose up` and
-  curl to discover them.
-- Run everything with `mvn test` (needs Docker running, for the
-  integration test's MySQL container).
-
-## Git workflow for this project
-
-- One-line commit messages, written in plain language, no AI attribution.
-- Commit often — each small working step (a new entity, a new endpoint, a
-  passing test) gets its own commit rather than one giant commit per stage.
-- `docs/PLAN.md` (this file) is the single place the overall plan lives and
-  gets updated as decisions are made, instead of scattering design notes
-  across code comments.
-
----
-
-## Stage 1 — Patient registration and visits
-
-**Goal:** a working REST API where a clinic can register a patient and
-record a visit (encounter), backed by MySQL, modeled on FHIR R4 `Patient`
-and `Encounter`.
-
-**Done when:** you can create a patient, create a visit for that patient,
-fetch a patient with their visit history, and the FHIR resources validate
-against HAPI's schema.
-
-### Data model
-
-**Clinic**
-- `id`, `name` — created now even though Stage 1 barely uses it, so Stage 2
-  doesn't need a migration just to add a second clinic.
-
-**Patient** (maps to FHIR `Patient`)
-- `id` (UUID, internal PK)
-- `fhirId` (nullable — set once the matching HAPI resource is created)
-- `givenName`, `familyName`
-- `birthDate`
-- `gender` (FHIR `AdministrativeGender`: male/female/other/unknown)
-- `nationalId` (nullable — seed for Stage 2's matching problem)
-- `phone` (nullable — the "shared household phone" problem lives here too)
-- `createdAt`, `clinicId`
-
-**Encounter** (maps to FHIR `Encounter`)
-- `id`, `fhirId`
-- `patientId` (FK), `clinicId`
-- `status` (planned/in-progress/finished — FHIR `EncounterStatus`)
-- `class` (ambulatory/emergency/etc — FHIR `EncounterClass`)
-- `startedAt`, `endedAt`
-- `reasonText` (free text for now — becomes ICD-10 coded in Stage 3)
-
-### Endpoints
-
-| Method | Path | Purpose |
-|---|---|---|
-| POST | `/patients` | Register a patient |
-| GET | `/patients/{id}` | Fetch patient + encounter history |
-| GET | `/patients?clinicId=` | List patients registered at a clinic |
-| POST | `/patients/{id}/encounters` | Record a visit |
-| GET | `/encounters/{id}` | Fetch one visit |
-
-A mapper layer converts between the app's own DTOs/entities and HAPI FHIR
-`Patient`/`Encounter` objects, keeping the domain model separate from the
-FHIR wire format — needed anyway once Stage 3 adds coded fields.
-
-### Module layout
-
-```
-src/main/java/.../
-  patient/      PatientController, PatientService, PatientRepository, Patient entity
-  encounter/    EncounterController, EncounterService, EncounterRepository
-  clinic/       Clinic entity, minimal repository
-  fhir/         mappers: Patient <-> HAPI Patient, Encounter <-> HAPI Encounter
-  config/       Spring Boot config, Docker-Compose-driven datasource
-```
-
-### Decisions locked in
-
-- Migration tool: **Flyway**.
-- HAPI runs as a separate server in Docker Compose, called over HTTP — not
-  embedded — since talking to a real FHIR server is the point of using FHIR.
-- No auth in Stage 1. `/patients` is wide open until Stage 4 adds roles and
-  consent — this is a known placeholder, not an oversight.
-
----
-
-## Stage 2 — Patient matching across clinics
-
-**Goal:** when Clinic B registers what might be an existing patient from
-Clinic A, the system finds the likely match (or candidates) instead of
-creating a duplicate — and says so when it's not sure, rather than guessing.
-
-**Done when:** two records for "the same person" with realistic noise
-(misspelled name, missing national ID, different phone) score as a likely
-match; two different people who share a phone number do **not** auto-merge.
-
-### Why this is hard
-
-No single field is reliable alone: `nationalId` is often missing, `phone` is
-frequently shared across a household, names vary in spelling, and
-`birthDate` is sometimes only a birth year. Matching has to be
-**probabilistic, multi-field, and threshold-based** — never "if field X
-matches, it's the same person."
-
-### Approach: deterministic pass + weighted scoring
-
-1. **Blocking** — narrow candidates cheaply before scoring (e.g. same
-   `familyName` soundex + same birth year). Without blocking, matching is
-   O(n²) and won't scale even to a few thousand patients.
-2. **Deterministic match (fast path)** — if `nationalId` is present on both
-   and equal, it's a match, skip scoring.
-3. **Probabilistic match** — weighted similarity across fields:
-
-   | Field | Comparison | Notes |
-   |---|---|---|
-   | `familyName` | Jaro-Winkler / Levenshtein | handles spelling variation |
-   | `givenName` | same | nicknames are a known, accepted limitation |
-   | `birthDate` | exact / within N days | partial credit for year-only match |
-   | `gender` | exact | low weight, mostly a tie-breaker |
-   | `phone` | exact | low weight alone — only meaningful combined with other fields |
-
-   This is Fellegi-Sunter in spirit (weight by how discriminating a field
-   is) without the full statistical framework.
-
-4. **Three-way outcome from thresholds** — not binary:
-   - score ≥ high threshold → **auto-match**
-   - score between thresholds → **possible match**, goes to a human review
-     queue
-   - score < low threshold → **new patient**
-
-   The "possible match" queue is the most important design decision in this
-   stage — it makes the system honest about uncertainty.
-
-### Data model additions
-
-**MatchCandidate**
-- `id`, `patientAId`, `patientBId`
-- `score`, `scoreBreakdown` (per-field scores, kept for debugging/tuning)
-- `status` (pending / confirmed_match / rejected)
-- `reviewedBy`, `reviewedAt`
-
-Confirmed matches trigger a **merge**: pick a survivor record, reassign the
-loser's `Encounter`s to it, mark the loser `status=merged` with a pointer to
-the survivor. Never hard-delete — audit trail matters, and this foreshadows
-Stage 4.
-
-### Endpoints
-
-| Method | Path | Purpose |
-|---|---|---|
-| POST | `/patients` (extended) | Runs matching before insert; response includes `matchStatus` |
-| GET | `/match-candidates?status=pending` | Review queue |
-| POST | `/match-candidates/{id}/confirm` | Merge the two patients |
-| POST | `/match-candidates/{id}/reject` | Dismiss, keep as separate patients |
-
-### Decisions locked in
-
-- Similarity library: **Apache Commons Text** (`org.apache.commons:commons-text`)
-  for Jaro-Winkler and Levenshtein — no hand-rolled string distance.
-- Threshold values are **not** fixed up front — tune them against a table of
-  ~10-15 realistic noisy-pair test cases once the scorer exists.
-- Merge-survivor rule still open: decide before building merge, since it
-  affects the schema (`mergedIntoId` column either way).
-
----
-
-## Stage 3 — Diagnoses and lab orders/results
-
-**Goal:** a visit can record a diagnosis (coded to ICD-10) and order a lab
-test, which comes back with a result (coded to LOINC) — the point where the
-system stops using free text and becomes genuinely interoperable.
-
-**Done when:** an `Encounter` has coded `Condition`s and `ServiceRequest`/
-`Observation` pairs, and you can query "how many patients had diagnosis X
-this month" by ICD code, not by string-matching `reasonText`.
-
-### Why this is hard
-
-ICD-10 has ~70,000 codes, LOINC has 100,000+ terms. The real work is giving
-clinicians a searchable picker (not a 70,000-item dropdown), storing the
-code + display text + system URI (FHIR's `Coding` triple) rather than a bare
-string, and handling that a lab **order** and a lab **result** are separate
-events in time — the result may arrive hours or days later, or never.
-
-### Data model additions
-
-**Condition** (FHIR `Condition`)
-- `id`, `fhirId`, `encounterId`, `patientId`
-- `icdCode` (e.g. `A09`), `icdDisplay`, `recordedAt`
-
-**ServiceRequest** — the lab *order* (FHIR `ServiceRequest`)
-- `id`, `fhirId`, `encounterId`, `patientId`
-- `loincCode`, `loincDisplay`, `status` (draft/active/completed), `orderedAt`
-
-**Observation** — the lab *result* (FHIR `Observation`)
-- `id`, `fhirId`, `serviceRequestId` (FK, links result to its order)
-- `valueQuantity` + `unit`, or `valueString` for qualitative results
-- `status` (preliminary/final/corrected — results get amended)
-- `resultedAt`
-
-Separating order (`ServiceRequest`) from result (`Observation`) as two
-tables with a FK — rather than one "lab test" row — mirrors reality and
-matches FHIR's workflow pattern.
-
-### Where codes come from
-
-Seed a small curated subset (~50 common ICD-10 codes, ~20-30 common LOINC
-lab tests relevant to a clinic) via a Flyway migration from CSV, rather than
-loading the full code systems — realistic scope for a personal project,
-still teaches the coding-system concept.
-
-### Endpoints
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/codes/icd?q=` | Search seeded ICD codes |
-| GET | `/codes/loinc?q=` | Search seeded LOINC codes |
-| POST | `/encounters/{id}/conditions` | Record a diagnosis |
-| POST | `/encounters/{id}/service-requests` | Order a lab test |
-| POST | `/service-requests/{id}/observations` | Record a result against an order |
-| GET | `/patients/{id}/conditions` | Diagnosis history |
-
-### Open decision
-
-- Exact seed-data scope (which ~50 ICD-10 / ~20 LOINC entries) — to be
-  finalized when this stage starts.
-
----
-
-## Stage 4 — Shared patient history
-
-**Goal:** real login (not a trusted header), role-based access, and a
-patient's consent actually gating who can see their cross-clinic history -
-fully enforced, not just recorded for audit.
-
-**Roles:**
-- `CLINICIAN` - tied to exactly one clinic. Does the clinical work
-  (register patients, record visits/diagnoses/labs). Can only act "as"
-  their own clinic, and can only view a patient they didn't register if
-  that patient has granted consent to the clinician's clinic.
-- `RECORDS_OFFICER` - reviews Stage 2's match queue, manages consent, sees
-  the audit log. Bypasses consent entirely - that oversight role requires
-  cross-clinic visibility by definition.
-- `ADMIN` - account management only, no clinic of its own.
-
-**Auth:** `POST /auth/login` issues a JWT (HS256, `io.jsonwebtoken`/jjwt)
-carrying the username, role, and clinic id as claims, so every later
-request is authorized without a database round trip. Stateless - no
-sessions, no CSRF, `@PreAuthorize` on controller methods for role checks.
-Accounts are seeded demo data (see `V12__create_user_table.sql`); there's
-no self-registration endpoint, matching how a real deployment would have
-admin-provisioned accounts, not open signup.
-
-**Consent:** patient-level, not encounter-level - once a patient consents
-to let a clinic see their shared history (`POST /patients/{id}/consents`),
-that clinic sees all of it, not just specific visits. Enforced by
-`PatientAccessGuard`, used everywhere a read can expose cross-clinic data
-(`GET /patients/{id}`, `GET /patients/{id}/conditions`, and the
-auto-match path in registration, which would otherwise leak another
-clinic's full patient record just by attempting to register a match).
-Revocable, never deleted (`revoked_at`), for the same audit-trail reasons
-as `patient.merged_into_id`.
-
-**Audit log:** one row per security-relevant action (`VIEW_PATIENT`,
-`GRANT_CONSENT`, `ACCESS_DENIED`, ...), with username/role copied in
-rather than foreign-keyed, so a log entry stays readable even if the
-account is later changed. `GET /audit-logs` - records office/admin only.
-
-**Known scope cut:** `GET /encounters/{id}` and `GET /service-requests/{id}`
-are not consent-guarded like the patient-level reads are - fetching one
-known resource by its own id is a much smaller exposure than reading a
-patient's full history, and guarding every single endpoint would have
-pushed this stage well past a reasonable session's scope. Worth revisiting
-if this project continues past its current form.
-
-## Stage 5 — Monthly reports to DHIS2
-
-**Goal:** turn this project's own recorded encounters/diagnoses/labs into
-the kind of monthly aggregate counts a real facility submits to DHIS2 -
-the platform most African health ministries actually use for this (see
-"the idea" at the top of this plan).
-
-**Why aggregation, not patient-level export:** DHIS2's core API
-(`/api/dataValueSets`) is built around aggregate counts per org unit per
-period per data element, not individual patient records - that's the
-actual shape national reporting takes, and it's also why this stage
-doesn't need to touch consent at all (an aggregate count isn't anyone's
-personal data).
-
-**Indicators this project reports (deliberately small, three is enough to
-teach the pattern):**
-- Outpatient attendances - count of `Encounter` rows for a clinic in a
-  given month
-- Malaria cases confirmed - count of `Condition` rows with `icdCode` in
-  (`B50`, `B51`, `B54`) for a clinic in a given month
-- Lab tests completed - count of `ServiceRequest` rows with
-  `status = COMPLETED` for a clinic in a given month
-
-**Flow:**
-1. `POST /clinics/{clinicId}/reports?period=2026-12` - computes the three
-   counts and stores them as a `MonthlyReport` + its `MonthlyReportValue`
-   line items. This step needs nothing external - it only reads this
-   project's own data - and is fully testable without a DHIS2 instance.
-2. `GET /clinics/{clinicId}/reports?period=...` - review the generated
-   numbers before sending anything anywhere.
-3. `POST /reports/{reportId}/submit` - builds a DHIS2 `dataValueSet`
-   payload and POSTs it to a configured DHIS2 instance.
-
-**Decision: bring your own DHIS2 instance, not a guessed URL.** A real
-DHIS2 deployment is too heavy to add to `docker-compose.yml` for this
-project (its own Postgres+PostGIS, a large WAR, meaningful memory), and a
-public demo server's URL changes over time - hardcoding one here risks
-pointing at something that no longer exists by the time this is read.
-`dhis2.base-url`, `dhis2.username`, `dhis2.password`, and the three
-`dhis2.data-elements.*` UIDs are **all blank by default** in
-`application.yml`; `POST /reports/{id}/submit` fails fast with a clear
-config error until they're filled in against a real DHIS2 instance's own
-metadata (data element UIDs are generated per-instance - there's no way
-to guess them correctly). This mirrors how HAPI FHIR needed a real server
-too, except DHIS2 isn't self-hostable here, so step 3 is the one piece of
-this stage that needs something outside this project to actually exercise
-end-to-end.
-
-**Role:** reporting is an administrative function, not per-clinician work
-- both endpoints are `RECORDS_OFFICER`/`ADMIN` only, same as Stage 2's
-  match-review queue.
-
-## Stage 6 — Offline clinics that sync later
-
-**Goal:** a clinic with no live connection queues its work locally and
-submits it as one batch once connectivity returns - and when two offline
-edits to the *same* patient genuinely conflict, the system catches that
-instead of silently letting one overwrite the other.
-
-**Why this needs a real update path first:** every write Stages 1-3 built
-is a pure create (register a patient, add an encounter, order a lab) -
-there was nothing to *conflict* on, since nothing could be edited twice.
-Stage 6 adds exactly one editable field set - a patient's contact info
-(`phone`, `nationalId`) - via `PATCH /patients/{id}`, with a JPA `@Version`
-column for optimistic concurrency. That one write path is enough to
-demonstrate the real problem: two offline devices each editing the same
-patient's phone number before either synced.
-
-**Batch submission (`POST /sync/batches`):** a clinic sends a list of
-queued operations, each carrying a client-generated `idempotencyKey` and
-the client's own timestamp for when the edit actually happened (not when
-it's finally synced - the two can be hours or days apart). Two operation
-kinds:
-- `CREATE_ENCOUNTER` - a pure create, delegates straight to
-  `EncounterService`. No conflict is possible; the only concern here is
-  *unreliable internet* - retrying the same batch after a dropped
-  connection must not create the encounter twice, which the idempotency
-  ledger (`SyncOperationLedger`) guarantees.
-- `UPSERT_PATIENT_CONTACT` - carries the `expectedVersion` the offline
-  device last saw. If the patient's version has moved on since, that's a
-  real conflict (someone else changed this patient while this device was
-  offline) - the update is **not** applied blindly. Instead it's queued as
-  a `SyncConflict` row for a human to resolve, the same "don't guess, ask
-  a person" philosophy as Stage 2's possible-match queue.
-
-**Conflict resolution:** `GET /sync/conflicts?status=pending` and
-`POST /sync/conflicts/{id}/resolve` (`acceptClient: true/false`) - records
-office/admin only, same role as reviewing Stage 2's matches. Accepting
-applies the queued offline edit over whatever is current; rejecting
-discards it and keeps the server's version.
-
-**What this stage deliberately does not do:** handle conflicting *new
-patient* registrations from two offline devices - that's already Stage
-2's job (two registrations are two rows that get matched, not a version
-conflict on one row). Stage 6 is specifically about edits to a record
-that already exists on both sides.
-
-## Stage 7 — Standalone React frontend (optional, later)
-
-**Goal:** a real UI for the API built in Stages 1-6 - register a patient,
-see a possible-match review queue, browse visit history, record a
-diagnosis/lab order - built as its own separate project, not bolted onto
-the Spring Boot app.
-
-**Why separate, not embedded:** the backend's whole point is to be a
-standalone API a real client could consume (that's what Stage 2's
-`matchStatus` response and the FHIR mirroring are for). A frontend living
-in its own repo/folder, calling the API over HTTP like any other client
-would, keeps that boundary honest instead of letting the UI quietly depend
-on backend internals.
-
-**Scope (sketch, to be detailed when this stage starts):**
-- React + Vite, calling the REST endpoints already documented in Stages 1-3
-- Patient registration form, patient search/detail with visit history
-- Stage 2's match-candidate review queue as an actual screen (the most
-  interesting UI to build, since it's a real workflow, not just a CRUD form)
-- No auth UI until Stage 4 exists on the backend
-
-**Decisions already locked in:**
-- Framework: React.
-- Deployment: separate from the backend - own `Dockerfile`/dev server, not
-  added to the existing `docker-compose.yml` app service.
-- Timing: built last, after the backend stages are functional - this is a
-  demo/consumption layer, not core to the project's learning goals.
-
----
-
-## Sharing the work
-
-Publish a short blog post after each stage. Explaining the work deepens
-understanding and shows progress on the portfolio site.
+- **Unit tests** (Mockito, no database, milliseconds):
+  `PatientSimilarityScorerTest` and `PatientMatcherTest` cover scoring,
+  thresholds and blocking with realistic noisy pairs;
+  `MatchCandidateServiceTest` covers merge direction and review rules;
+  `ReportGenerationServiceTest` covers the three indicators and
+  regeneration; `SyncBatchServiceTest` covers idempotent replays and
+  version conflicts.
+- **Integration test** (`PatientWorkflowIntegrationTest`): the full stack
+  against a real MySQL in Docker via Testcontainers, with real Flyway
+  migrations, Hibernate schema validation, Spring Security and
+  controllers. Only the FHIR client is mocked. It walks one connected
+  workflow: login for each role, registration, the clinic rule, consent
+  granted and revoked, a visit, a diagnosis, a lab order and result, a
+  noisy near-duplicate going to review, the merge, lab history, and
+  admin account management.
+- **CI** runs the backend tests and the frontend lint and build on every
+  push and pull request (`.github/workflows/ci.yml`).
+
+## Known limitations
+
+These are deliberate scope boundaries for a learning-sized system, not
+oversights:
+
+- Merging reassigns encounters to the surviving record, but diagnoses and
+  lab orders keep the merged record's patient id.
+- Seed code sets are curated subsets, not full ICD-10 or LOINC.
+- A deactivated account's existing token works until it expires.
+- DHIS2 submission needs an external instance (see Stage 5).
+- The JWT secret and demo passwords in the repository are for local use
+  only; see the README for overriding the secret.
