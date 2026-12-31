@@ -1,32 +1,63 @@
-# React + TypeScript + Vite
+# mini-hie frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The web client for [mini-hie](../README.md), the Mini Health Information
+Exchange. It's a separate project that talks to the Spring Boot API over
+HTTP, the same way any other client would.
 
-Currently, two official plugins are available:
+React 19, TypeScript and Vite, with IBM's
+[Carbon Design System](https://carbondesignsystem.com/) (the design
+system OpenMRS 3 uses) and React Router.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Run it
 
-## React Compiler
+The API needs to be running first (see the root README). Then:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The app is served at http://localhost:5173 and calls the API at
+`http://localhost:8080`. To point it somewhere else, create `.env.local`:
+
+```
+VITE_API_BASE_URL=http://localhost:8090
+```
+
+Other scripts:
+
+| Command | What it does |
+|---|---|
+| `npm run build` | Type-check and build static files into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | Lint with oxlint |
+
+In Docker Compose the app is built by `Dockerfile` and served by nginx
+(`nginx.conf`), with the API address passed in as a build argument.
+
+## Layout
+
+```
+src/
+├── api/
+│   ├── client.ts        typed fetch wrapper, one function per endpoint
+│   ├── types.ts         hand-written mirrors of the backend DTOs
+│   └── useClinics.ts    clinic list for pickers and readable names
+├── auth/AuthContext.tsx JWT session (kept in localStorage)
+├── components/          layout, route guard, visit card, code picker,
+│                        consent panel, visit and contact forms
+└── pages/               one file per screen
+```
+
+## Screens by role
+
+| Screen | Clinician | Records officer | Admin |
+|---|---|---|---|
+| Patients, register patient, patient record | yes | yes | yes |
+| Record visits, diagnoses, lab orders and results | own clinic | | |
+| Grant and revoke consent, edit contact details | own patients | yes (consent) | |
+| Match review, reports, sync conflicts, audit log | | yes | yes |
+| User accounts | | | yes |
+
+The backend enforces every one of these rules on its own; the UI only
+hides actions a user isn't allowed to take.
