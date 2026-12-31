@@ -107,20 +107,14 @@ export function listMatchCandidates(token: string, status: MatchCandidateStatus 
   return request<MatchCandidateResponse[]>(`/match-candidates?status=${status.toLowerCase()}`, {}, token);
 }
 
-export function confirmMatch(token: string, candidateId: string, reviewedBy: string): Promise<MatchCandidateResponse> {
-  return request<MatchCandidateResponse>(
-    `/match-candidates/${candidateId}/confirm`,
-    { method: "POST", body: JSON.stringify({ reviewedBy }) },
-    token,
-  );
+// The backend records the logged-in account as the reviewer.
+export function confirmMatch(token: string, candidateId: string): Promise<MatchCandidateResponse> {
+  return request<MatchCandidateResponse>(`/match-candidates/${candidateId}/confirm`, { method: "POST" }, token);
 }
 
-export function rejectMatch(token: string, candidateId: string, reviewedBy: string): Promise<MatchCandidateResponse> {
-  return request<MatchCandidateResponse>(
-    `/match-candidates/${candidateId}/reject`,
-    { method: "POST", body: JSON.stringify({ reviewedBy }) },
-    token,
-  );
+// The backend records the logged-in account as the reviewer.
+export function rejectMatch(token: string, candidateId: string): Promise<MatchCandidateResponse> {
+  return request<MatchCandidateResponse>(`/match-candidates/${candidateId}/reject`, { method: "POST" }, token);
 }
 
 export function grantConsent(token: string, patientId: string, clinicId: string): Promise<ConsentResponse> {

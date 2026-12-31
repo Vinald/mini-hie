@@ -48,7 +48,7 @@ export function MatchQueuePage() {
     setBusyId(candidateId);
     try {
       const fn = action === "confirm" ? confirmMatch : rejectMatch;
-      await fn(session.token, candidateId, session.username);
+      await fn(session.token, candidateId);
       load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "action failed");
