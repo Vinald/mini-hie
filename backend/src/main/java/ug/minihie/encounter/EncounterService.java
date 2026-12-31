@@ -10,6 +10,7 @@ import ug.minihie.fhir.EncounterFhirMapper;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
 import ug.minihie.security.CurrentUserProvider;
+import ug.minihie.security.PatientAccessGuard;
 
 import java.util.UUID;
 
@@ -24,16 +25,19 @@ public class EncounterService {
     private final EncounterFhirMapper encounterFhirMapper;
     private final IGenericClient fhirClient;
     private final CurrentUserProvider currentUserProvider;
+    private final PatientAccessGuard patientAccessGuard;
 
     public EncounterService(EncounterRepository encounterRepository, PatientRepository patientRepository,
                              ClinicRepository clinicRepository, EncounterFhirMapper encounterFhirMapper,
-                             IGenericClient fhirClient, CurrentUserProvider currentUserProvider) {
+                             IGenericClient fhirClient, CurrentUserProvider currentUserProvider,
+                             PatientAccessGuard patientAccessGuard) {
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
         this.clinicRepository = clinicRepository;
         this.encounterFhirMapper = encounterFhirMapper;
         this.fhirClient = fhirClient;
         this.currentUserProvider = currentUserProvider;
+        this.patientAccessGuard = patientAccessGuard;
     }
 
     public EncounterResponse create(UUID patientId, EncounterRequest request) {
@@ -70,6 +74,12 @@ public class EncounterService {
     public EncounterResponse getById(UUID id) {
         Encounter encounter = encounterRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("encounter not found: " + id));
+        Patient patient = patientRepository.findById(encounter.getPatientId())
+                .orElseThrow(() -> new NotFoundException("patient not found: " + encounter.getPatientId()));
+
+        // A single visit is still part of the patient's history - same
+        // consent rule as PatientService.getById (see PatientAccessGuard).
+        patientAccessGuard.assertCanView(patient.getId(), patient.getClinicId(), "VIEW_ENCOUNTER");
         return EncounterResponse.from(encounter);
     }
 

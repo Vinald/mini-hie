@@ -9,6 +9,7 @@ import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
 import ug.minihie.security.AuthenticatedUser;
 import ug.minihie.security.CurrentUserProvider;
+import ug.minihie.security.PatientAccessGuard;
 import ug.minihie.security.Role;
 
 import java.time.Instant;
@@ -23,15 +24,17 @@ public class ConsentService {
     private final ClinicRepository clinicRepository;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final PatientAccessGuard patientAccessGuard;
 
     public ConsentService(ConsentRepository consentRepository, PatientRepository patientRepository,
                            ClinicRepository clinicRepository, CurrentUserProvider currentUserProvider,
-                           AuditLogService auditLogService) {
+                           AuditLogService auditLogService, PatientAccessGuard patientAccessGuard) {
         this.consentRepository = consentRepository;
         this.patientRepository = patientRepository;
         this.clinicRepository = clinicRepository;
         this.currentUserProvider = currentUserProvider;
         this.auditLogService = auditLogService;
+        this.patientAccessGuard = patientAccessGuard;
     }
 
     // Only the patient's own registering clinic can grant consent to
@@ -86,6 +89,10 @@ public class ConsentService {
     }
 
     public List<ConsentResponse> listByPatient(UUID patientId) {
+        Patient patient = patientRepository.findById(patientId)
+                .orElseThrow(() -> new NotFoundException("patient not found: " + patientId));
+        patientAccessGuard.assertCanView(patientId, patient.getClinicId(), "VIEW_CONSENTS");
+
         return consentRepository.findByPatientIdOrderByGrantedAtAsc(patientId).stream()
                 .map(ConsentResponse::from)
                 .toList();

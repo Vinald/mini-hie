@@ -13,6 +13,7 @@ import ug.minihie.fhir.ServiceRequestFhirMapper;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
 import ug.minihie.security.CurrentUserProvider;
+import ug.minihie.security.PatientAccessGuard;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -29,11 +30,12 @@ public class ServiceRequestService {
     private final ServiceRequestFhirMapper serviceRequestFhirMapper;
     private final IGenericClient fhirClient;
     private final CurrentUserProvider currentUserProvider;
+    private final PatientAccessGuard patientAccessGuard;
 
     public ServiceRequestService(ServiceRequestRepository serviceRequestRepository, EncounterRepository encounterRepository,
                                   PatientRepository patientRepository, LoincCodeRepository loincCodeRepository,
                                   ServiceRequestFhirMapper serviceRequestFhirMapper, IGenericClient fhirClient,
-                                  CurrentUserProvider currentUserProvider) {
+                                  CurrentUserProvider currentUserProvider, PatientAccessGuard patientAccessGuard) {
         this.serviceRequestRepository = serviceRequestRepository;
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
@@ -41,6 +43,7 @@ public class ServiceRequestService {
         this.serviceRequestFhirMapper = serviceRequestFhirMapper;
         this.fhirClient = fhirClient;
         this.currentUserProvider = currentUserProvider;
+        this.patientAccessGuard = patientAccessGuard;
     }
 
     public ServiceRequestResponse create(UUID encounterId, ServiceRequestRequest request) {
@@ -65,7 +68,14 @@ public class ServiceRequestService {
     }
 
     public ServiceRequestResponse getById(UUID id) {
-        return ServiceRequestResponse.from(requireById(id));
+        ServiceRequest serviceRequest = requireById(id);
+        Patient patient = patientRepository.findById(serviceRequest.getPatientId())
+                .orElseThrow(() -> new NotFoundException("patient not found: " + serviceRequest.getPatientId()));
+
+        // Lab orders are part of the patient's shared history - same
+        // consent rule as PatientService.getById.
+        patientAccessGuard.assertCanView(patient.getId(), patient.getClinicId(), "VIEW_SERVICE_REQUEST");
+        return ServiceRequestResponse.from(serviceRequest);
     }
 
     ServiceRequest requireById(UUID id) {
