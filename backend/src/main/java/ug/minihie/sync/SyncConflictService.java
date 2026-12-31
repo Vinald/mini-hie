@@ -5,12 +5,15 @@ import ug.minihie.audit.AuditLogService;
 import ug.minihie.common.NotFoundException;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.patient.PatientSummary;
 import ug.minihie.security.AuthenticatedUser;
 import ug.minihie.security.CurrentUserProvider;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class SyncConflictService {
@@ -29,7 +32,12 @@ public class SyncConflictService {
     }
 
     public List<SyncConflictResponse> listByStatus(SyncConflictStatus status) {
-        return conflictRepository.findByStatus(status).stream().map(SyncConflictResponse::from).toList();
+        List<SyncConflict> conflicts = conflictRepository.findByStatus(status);
+        Map<UUID, PatientSummary> patients = patientRepository
+                .findAllById(conflicts.stream().map(SyncConflict::getPatientId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(Patient::getId, PatientSummary::from));
+        return conflicts.stream().map(c -> SyncConflictResponse.from(c, patients.get(c.getPatientId()))).toList();
     }
 
     // Accepting applies the offline edit over whatever the patient's
@@ -64,6 +72,7 @@ public class SyncConflictService {
         auditLogService.record("RESOLVE_SYNC_CONFLICT", conflict.getPatientId(),
                 (acceptClient ? "accepted" : "rejected") + " by " + user.username());
 
-        return SyncConflictResponse.from(conflict);
+        return SyncConflictResponse.from(conflict,
+                patientRepository.findById(conflict.getPatientId()).map(PatientSummary::from).orElse(null));
     }
 }

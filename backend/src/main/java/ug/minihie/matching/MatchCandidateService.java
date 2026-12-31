@@ -6,11 +6,14 @@ import ug.minihie.common.NotFoundException;
 import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.patient.PatientSummary;
 import ug.minihie.security.CurrentUserProvider;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class MatchCandidateService {
@@ -29,10 +32,19 @@ public class MatchCandidateService {
         this.currentUserProvider = currentUserProvider;
     }
 
+    // Loads every patient the queue mentions in one query, so a reviewer
+    // sees both records' names and identifiers side by side.
     public List<MatchCandidateResponse> listByStatus(MatchCandidateStatus status) {
-        return matchCandidateRepository.findByStatus(status)
-                .stream()
-                .map(MatchCandidateResponse::from)
+        List<MatchCandidate> candidates = matchCandidateRepository.findByStatus(status);
+        List<UUID> patientIds = candidates.stream()
+                .flatMap(c -> java.util.stream.Stream.of(c.getPatientAId(), c.getPatientBId()))
+                .distinct()
+                .toList();
+        Map<UUID, PatientSummary> patients = patientRepository.findAllById(patientIds).stream()
+                .collect(Collectors.toMap(Patient::getId, PatientSummary::from, (a, b) -> a));
+
+        return candidates.stream()
+                .map(c -> MatchCandidateResponse.from(c, patients.get(c.getPatientAId()), patients.get(c.getPatientBId())))
                 .toList();
     }
 
@@ -63,7 +75,7 @@ public class MatchCandidateService {
         candidate.setReviewedAt(Instant.now());
         matchCandidateRepository.save(candidate);
 
-        return MatchCandidateResponse.from(candidate);
+        return MatchCandidateResponse.from(candidate, PatientSummary.from(patientA), PatientSummary.from(patientB));
     }
 
     public MatchCandidateResponse reject(UUID candidateId) {
@@ -74,7 +86,9 @@ public class MatchCandidateService {
         candidate.setReviewedAt(Instant.now());
         matchCandidateRepository.save(candidate);
 
-        return MatchCandidateResponse.from(candidate);
+        return MatchCandidateResponse.from(candidate,
+                patientRepository.findById(candidate.getPatientAId()).map(PatientSummary::from).orElse(null),
+                patientRepository.findById(candidate.getPatientBId()).map(PatientSummary::from).orElse(null));
     }
 
     private MatchCandidate requirePending(UUID candidateId) {

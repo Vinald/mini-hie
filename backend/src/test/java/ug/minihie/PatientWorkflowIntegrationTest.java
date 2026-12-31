@@ -265,6 +265,10 @@ class PatientWorkflowIntegrationTest {
 
         Map<String, Object> candidate = candidates.get(candidates.size() - 1);
         matchCandidateId = UUID.fromString((String) candidate.get("id"));
+
+        // Both records are embedded so a reviewer can compare them by name.
+        Map<String, Object> patientB = (Map<String, Object>) candidate.get("patientB");
+        assertEquals("Kato", patientB.get("familyName"));
     }
 
     @Test

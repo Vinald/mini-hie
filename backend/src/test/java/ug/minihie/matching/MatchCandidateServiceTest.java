@@ -111,7 +111,9 @@ class MatchCandidateServiceTest {
 
         assertEquals(MatchCandidateStatus.REJECTED, candidate.getStatus());
         assertEquals("records.officer", candidate.getReviewedBy());
-        verifyNoInteractions(patientRepository, encounterRepository);
+        // Patients are only read (for the response's names), never changed.
+        verify(patientRepository, never()).save(any());
+        verifyNoInteractions(encounterRepository);
     }
 
     private Patient patient(Instant createdAt) {
