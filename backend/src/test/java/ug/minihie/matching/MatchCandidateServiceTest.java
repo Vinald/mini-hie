@@ -11,6 +11,9 @@ import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.patient.Gender;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.security.AuthenticatedUser;
+import ug.minihie.security.CurrentUserProvider;
+import ug.minihie.security.Role;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -33,12 +36,15 @@ class MatchCandidateServiceTest {
     private PatientRepository patientRepository;
     @Mock
     private EncounterRepository encounterRepository;
+    @Mock
+    private CurrentUserProvider currentUserProvider;
 
     private MatchCandidateService service;
 
     @BeforeEach
     void setUp() {
-        service = new MatchCandidateService(matchCandidateRepository, patientRepository, encounterRepository);
+        service = new MatchCandidateService(matchCandidateRepository, patientRepository, encounterRepository, currentUserProvider);
+        lenient().when(currentUserProvider.current()).thenReturn(new AuthenticatedUser("records.officer", Role.RECORDS_OFFICER, null));
     }
 
     @Test
@@ -56,7 +62,7 @@ class MatchCandidateServiceTest {
         when(patientRepository.findById(older.getId())).thenReturn(Optional.of(older));
         when(patientRepository.findById(newer.getId())).thenReturn(Optional.of(newer));
 
-        service.confirm(candidate.getId(), new ReviewDecisionRequest("jane"));
+        service.confirm(candidate.getId());
 
         // The older record survives - see MatchCandidateService.confirm's
         // comment on why.
@@ -68,7 +74,7 @@ class MatchCandidateServiceTest {
         assertEquals(newer.getId(), savedPatient.getValue().getId());
 
         assertEquals(MatchCandidateStatus.CONFIRMED_MATCH, candidate.getStatus());
-        assertEquals("jane", candidate.getReviewedBy());
+        assertEquals("records.officer", candidate.getReviewedBy());
     }
 
     @Test
@@ -80,7 +86,7 @@ class MatchCandidateServiceTest {
         when(matchCandidateRepository.findById(candidate.getId())).thenReturn(Optional.of(candidate));
 
         assertThrows(IllegalStateException.class,
-                () -> service.confirm(candidate.getId(), new ReviewDecisionRequest("jane")));
+                () -> service.confirm(candidate.getId()));
 
         verifyNoInteractions(encounterRepository);
     }
@@ -91,7 +97,7 @@ class MatchCandidateServiceTest {
         when(matchCandidateRepository.findById(missingId)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> service.confirm(missingId, new ReviewDecisionRequest("jane")));
+                () -> service.confirm(missingId));
     }
 
     @Test
@@ -101,10 +107,10 @@ class MatchCandidateServiceTest {
 
         when(matchCandidateRepository.findById(candidate.getId())).thenReturn(Optional.of(candidate));
 
-        service.reject(candidate.getId(), new ReviewDecisionRequest("jane"));
+        service.reject(candidate.getId());
 
         assertEquals(MatchCandidateStatus.REJECTED, candidate.getStatus());
-        assertEquals("jane", candidate.getReviewedBy());
+        assertEquals("records.officer", candidate.getReviewedBy());
         verifyNoInteractions(patientRepository, encounterRepository);
     }
 

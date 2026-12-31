@@ -25,12 +25,8 @@ public class EncounterController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // Not consent-guarded like PatientService.getById - a known scope cut
-    // for Stage 4 (see docs/DESIGN.md). Fetching a single encounter by its
-    // own id is typically done right after creating it, by the same
-    // clinician; the cross-clinic exposure Stage 4 is actually guarding
-    // against is reading a patient's full history, not one known
-    // encounter id you'd have to already know to ask for.
+    // Consent-guarded the same way as the patient's full history - see
+    // EncounterService.getById and docs/DESIGN.md Stage 4.
     @GetMapping("/encounters/{id}")
     public EncounterResponse getById(@PathVariable UUID id) {
         return encounterService.getById(id);

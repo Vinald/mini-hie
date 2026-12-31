@@ -6,6 +6,7 @@ import ug.minihie.common.NotFoundException;
 import ug.minihie.encounter.EncounterRepository;
 import ug.minihie.patient.Patient;
 import ug.minihie.patient.PatientRepository;
+import ug.minihie.security.CurrentUserProvider;
 
 import java.time.Instant;
 import java.util.List;
@@ -17,12 +18,15 @@ public class MatchCandidateService {
     private final MatchCandidateRepository matchCandidateRepository;
     private final PatientRepository patientRepository;
     private final EncounterRepository encounterRepository;
+    private final CurrentUserProvider currentUserProvider;
 
     public MatchCandidateService(MatchCandidateRepository matchCandidateRepository,
-                                  PatientRepository patientRepository, EncounterRepository encounterRepository) {
+                                  PatientRepository patientRepository, EncounterRepository encounterRepository,
+                                  CurrentUserProvider currentUserProvider) {
         this.matchCandidateRepository = matchCandidateRepository;
         this.patientRepository = patientRepository;
         this.encounterRepository = encounterRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     public List<MatchCandidateResponse> listByStatus(MatchCandidateStatus status) {
@@ -41,7 +45,7 @@ public class MatchCandidateService {
     // throw TransactionRequiredException without one, unlike a plain
     // repository.save() call which opens its own transaction implicitly.
     @Transactional
-    public MatchCandidateResponse confirm(UUID candidateId, ReviewDecisionRequest request) {
+    public MatchCandidateResponse confirm(UUID candidateId) {
         MatchCandidate candidate = requirePending(candidateId);
 
         Patient patientA = requirePatient(candidate.getPatientAId());
@@ -55,18 +59,18 @@ public class MatchCandidateService {
         patientRepository.save(loser);
 
         candidate.setStatus(MatchCandidateStatus.CONFIRMED_MATCH);
-        candidate.setReviewedBy(request.reviewedBy());
+        candidate.setReviewedBy(currentUserProvider.current().username());
         candidate.setReviewedAt(Instant.now());
         matchCandidateRepository.save(candidate);
 
         return MatchCandidateResponse.from(candidate);
     }
 
-    public MatchCandidateResponse reject(UUID candidateId, ReviewDecisionRequest request) {
+    public MatchCandidateResponse reject(UUID candidateId) {
         MatchCandidate candidate = requirePending(candidateId);
 
         candidate.setStatus(MatchCandidateStatus.REJECTED);
-        candidate.setReviewedBy(request.reviewedBy());
+        candidate.setReviewedBy(currentUserProvider.current().username());
         candidate.setReviewedAt(Instant.now());
         matchCandidateRepository.save(candidate);
 

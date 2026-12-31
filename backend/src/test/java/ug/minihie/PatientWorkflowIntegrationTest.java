@@ -272,10 +272,10 @@ class PatientWorkflowIntegrationTest {
     @Order(15)
     void confirmingTheMatchMergesTheNewerPatientIntoTheOlderOne() {
         ResponseEntity<Map> confirmResponse = post(
-                "/match-candidates/" + matchCandidateId + "/confirm",
-                Map.of("reviewedBy", "integration-test"), recordsOfficerToken);
+                "/match-candidates/" + matchCandidateId + "/confirm", null, recordsOfficerToken);
         assertEquals(HttpStatus.OK, confirmResponse.getStatusCode());
         assertEquals("CONFIRMED_MATCH", confirmResponse.getBody().get("status"));
+        assertEquals("records.officer", confirmResponse.getBody().get("reviewedBy"));
 
         // Records officers bypass consent (see PatientAccessGuard), so
         // this check uses that token regardless of which clinic the
@@ -289,8 +289,7 @@ class PatientWorkflowIntegrationTest {
     @Order(16)
     void confirmingTheSameCandidateAgainReturnsConflict() {
         ResponseEntity<Map> response = post(
-                "/match-candidates/" + matchCandidateId + "/confirm",
-                Map.of("reviewedBy", "integration-test"), recordsOfficerToken);
+                "/match-candidates/" + matchCandidateId + "/confirm", null, recordsOfficerToken);
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
     }
@@ -309,6 +308,21 @@ class PatientWorkflowIntegrationTest {
         ResponseEntity<Map> response = post("/patients", Map.of("clinicId", CLINIC_A.toString()), clinicianKampalaToken);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    @Order(19)
+    void revokingConsentAlsoBlocksSingleVisitAndLabOrderReads() {
+        ResponseEntity<List> consents = get("/patients/" + patientAId + "/consents", clinicianKampalaToken, List.class);
+        assertEquals(HttpStatus.OK, consents.getStatusCode());
+        Map<String, Object> consent = (Map<String, Object>) consents.getBody().get(0);
+
+        ResponseEntity<Map> revokeResponse = post("/consents/" + consent.get("id") + "/revoke", null, clinicianKampalaToken);
+        assertEquals(HttpStatus.OK, revokeResponse.getStatusCode());
+
+        assertEquals(HttpStatus.FORBIDDEN, get("/encounters/" + encounterId, clinicianEntebbeToken).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, get("/service-requests/" + serviceRequestId, clinicianEntebbeToken).getStatusCode());
+        assertEquals(HttpStatus.OK, get("/encounters/" + encounterId, clinicianKampalaToken).getStatusCode());
     }
 
     private String login(String username) {

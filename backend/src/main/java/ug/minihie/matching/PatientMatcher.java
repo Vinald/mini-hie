@@ -42,10 +42,9 @@ public class PatientMatcher {
         // Deterministic fast path: a shared, present national ID is
         // near-certain evidence, so it skips scoring entirely.
         if (candidate.nationalId() != null) {
-            for (Patient existing : patientRepository.findAll()) {
-                if (candidate.nationalId().equals(existing.getNationalId())) {
-                    return new MatchOutcome(MatchOutcome.Type.AUTO_MATCH, existing.getId(), List.of());
-                }
+            var existing = patientRepository.findFirstByNationalId(candidate.nationalId());
+            if (existing.isPresent()) {
+                return new MatchOutcome(MatchOutcome.Type.AUTO_MATCH, existing.get().getId(), List.of());
             }
         }
 

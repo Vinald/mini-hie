@@ -28,13 +28,15 @@ public class MatchCandidateController {
         return matchCandidateService.listByStatus(MatchCandidateStatus.valueOf(status.toUpperCase()));
     }
 
+    // No request body: the reviewer is the logged-in account, taken from
+    // the JWT by MatchCandidateService, so it can't be typed in as anyone.
     @PostMapping("/{id}/confirm")
-    public MatchCandidateResponse confirm(@PathVariable UUID id, @RequestBody(required = false) ReviewDecisionRequest request) {
-        return matchCandidateService.confirm(id, request != null ? request : new ReviewDecisionRequest(null));
+    public MatchCandidateResponse confirm(@PathVariable UUID id) {
+        return matchCandidateService.confirm(id);
     }
 
     @PostMapping("/{id}/reject")
-    public MatchCandidateResponse reject(@PathVariable UUID id, @RequestBody(required = false) ReviewDecisionRequest request) {
-        return matchCandidateService.reject(id, request != null ? request : new ReviewDecisionRequest(null));
+    public MatchCandidateResponse reject(@PathVariable UUID id) {
+        return matchCandidateService.reject(id);
     }
 }
