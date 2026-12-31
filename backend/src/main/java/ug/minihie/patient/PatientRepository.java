@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface PatientRepository extends JpaRepository<Patient, UUID> {
@@ -16,4 +17,8 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
     List<Patient> findByBirthDate(LocalDate birthDate);
 
     List<Patient> findByFamilyNameIgnoreCaseStartingWith(String familyNamePrefix);
+
+    // Stage 2's deterministic fast path - backed by idx_patient_national_id
+    // (V21) so it's an index lookup, not a scan of every patient.
+    Optional<Patient> findFirstByNationalId(String nationalId);
 }

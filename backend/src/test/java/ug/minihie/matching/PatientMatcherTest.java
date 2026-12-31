@@ -13,6 +13,7 @@ import ug.minihie.patient.PatientRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -56,7 +57,7 @@ class PatientMatcherTest {
         // match should short-circuit before any name comparison happens.
         PatientRegistrationRequest request = request("Zulu", "Kamau", LocalDate.of(2000, 1, 1), "UG-NID-10021", null);
 
-        when(patientRepository.findAll()).thenReturn(List.of(existing));
+        when(patientRepository.findFirstByNationalId("UG-NID-10021")).thenReturn(Optional.of(existing));
 
         MatchOutcome outcome = matcher.evaluate(request);
 
