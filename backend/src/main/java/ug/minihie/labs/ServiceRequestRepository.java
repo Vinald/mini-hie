@@ -5,9 +5,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public interface ServiceRequestRepository extends JpaRepository<ServiceRequest, UUID> {
+
+    List<ServiceRequest> findByPatientIdOrderByOrderedAtAsc(UUID patientId);
 
     // Stage 5's "lab tests completed" indicator - counts by when the test
     // was ordered, not when the result landed, so a report only ever
