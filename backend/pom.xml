@@ -119,6 +119,16 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- TestRestTemplate picks this up instead of the JDK's
+             HttpURLConnection, which can't read a 401 response body to a
+             POST (it throws HttpRetryException in streaming mode) - needed
+             for the integration test's wrong-password login check. -->
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Spins up a real throwaway MySQL in Docker for integration
              tests, so tests run against the real database engine instead
              of an in-memory stand-in that can behave differently - this is
@@ -142,7 +152,7 @@
             <dependency>
                 <groupId>org.testcontainers</groupId>
                 <artifactId>testcontainers-bom</artifactId>
-                <version>1.20.1</version>
+                <version>1.21.4</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
