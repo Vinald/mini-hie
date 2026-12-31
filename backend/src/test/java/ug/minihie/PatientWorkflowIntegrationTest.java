@@ -63,8 +63,7 @@ class PatientWorkflowIntegrationTest {
 
     // Demo clinics/accounts seeded by V4__insert_demo_data.sql and
     // V12__create_user_table.sql - reused here rather than creating fresh
-    // fixtures, since there's no account-creation endpoint for this
-    // project (see User's comment).
+    // fixtures. The account-management steps at the end create their own.
     private static final UUID CLINIC_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID CLINIC_B = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final String DEMO_PASSWORD = "password123";
@@ -348,6 +347,46 @@ class PatientWorkflowIntegrationTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(2, response.getBody().size());
+    }
+
+    @Test
+    @Order(22)
+    void anAdminCreatesAClinicianWhoCanLogInUntilDeactivated() {
+        String adminToken = login("admin");
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("username", "nurse.kampala");
+        body.put("password", "nursepass123");
+        body.put("role", "CLINICIAN");
+        body.put("clinicId", CLINIC_A.toString());
+        ResponseEntity<Map> created = post("/users", body, adminToken);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        assertNull(created.getBody().get("passwordHash"));
+
+        ResponseEntity<Map> loginResponse = restTemplate.postForEntity(
+                "/auth/login", Map.of("username", "nurse.kampala", "password", "nursepass123"), Map.class);
+        assertEquals(HttpStatus.OK, loginResponse.getStatusCode());
+
+        ResponseEntity<Map> deactivated = post("/users/" + created.getBody().get("id") + "/deactivate", null, adminToken);
+        assertEquals(false, deactivated.getBody().get("active"));
+
+        ResponseEntity<Map> blockedLogin = restTemplate.postForEntity(
+                "/auth/login", Map.of("username", "nurse.kampala", "password", "nursepass123"), Map.class);
+        assertEquals(HttpStatus.FORBIDDEN, blockedLogin.getStatusCode());
+    }
+
+    @Test
+    @Order(23)
+    void accountRulesAreEnforced() {
+        String adminToken = login("admin");
+
+        Map<String, Object> clinicianWithoutClinic = Map.of("username", "x.y", "password", "longenough1", "role", "CLINICIAN");
+        assertEquals(HttpStatus.BAD_REQUEST, post("/users", clinicianWithoutClinic, adminToken).getStatusCode());
+
+        Map<String, Object> duplicate = Map.of("username", "records.officer", "password", "longenough1", "role", "RECORDS_OFFICER");
+        assertEquals(HttpStatus.CONFLICT, post("/users", duplicate, adminToken).getStatusCode());
+
+        assertEquals(HttpStatus.FORBIDDEN, get("/users", recordsOfficerToken).getStatusCode());
     }
 
     private String login(String username) {
